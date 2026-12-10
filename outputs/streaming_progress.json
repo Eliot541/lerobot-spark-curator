@@ -1,0 +1,83 @@
+{
+  "total_micro_batches": 7,
+  "total_input_rows": 36000,
+  "total_window_rows": 108,
+  "total_alerts": 81,
+  "avg_batch_duration_ms": 3183.0,
+  "avg_processed_rows_per_sec": 2255.77,
+  "elapsed_sec": 35.26,
+  "progress": [
+    {
+      "batch_id": 0,
+      "timestamp": "2026-12-10T05:26:17.001Z",
+      "num_input_rows": 2000,
+      "input_rows_per_sec": 1998.0,
+      "processed_rows_per_sec": 216.01,
+      "batch_duration_ms": 9259,
+      "trigger_execution_ms": 9259
+    },
+    {
+      "batch_id": 1,
+      "timestamp": "2026-12-10T05:26:26.280Z",
+      "num_input_rows": 8000,
+      "input_rows_per_sec": 862.16,
+      "processed_rows_per_sec": 2411.82,
+      "batch_duration_ms": 3317,
+      "trigger_execution_ms": 3317
+    },
+    {
+      "batch_id": 2,
+      "timestamp": "2026-12-10T05:26:29.600Z",
+      "num_input_rows": 8000,
+      "input_rows_per_sec": 2409.64,
+      "processed_rows_per_sec": 3701.99,
+      "batch_duration_ms": 2161,
+      "trigger_execution_ms": 2161
+    },
+    {
+      "batch_id": 3,
+      "timestamp": "2026-12-10T05:26:31.764Z",
+      "num_input_rows": 2000,
+      "input_rows_per_sec": 924.21,
+      "processed_rows_per_sec": 921.66,
+      "batch_duration_ms": 2170,
+      "trigger_execution_ms": 2170
+    },
+    {
+      "batch_id": 4,
+      "timestamp": "2026-12-10T05:26:33.937Z",
+      "num_input_rows": 8000,
+      "input_rows_per_sec": 3681.55,
+      "processed_rows_per_sec": 4010.03,
+      "batch_duration_ms": 1995,
+      "trigger_execution_ms": 1995
+    },
+    {
+      "batch_id": 5,
+      "timestamp": "2026-12-10T05:26:35.934Z",
+      "num_input_rows": 7000,
+      "input_rows_per_sec": 3505.26,
+      "processed_rows_per_sec": 3897.55,
+      "batch_duration_ms": 1796,
+      "trigger_execution_ms": 1796
+    },
+    {
+      "batch_id": 6,
+      "timestamp": "2026-12-10T05:26:37.732Z",
+      "num_input_rows": 1000,
+      "input_rows_per_sec": 556.17,
+      "processed_rows_per_sec": 631.31,
+      "batch_duration_ms": 1583,
+      "trigger_execution_ms": 1583
+    },
+    {
+      "batch_id": 7,
+      "timestamp": "2026-12-10T05:26:39.319Z",
+      "num_input_rows": 0,
+      "input_rows_per_sec": 0.0,
+      "processed_rows_per_sec": 0.0,
+      "batch_duration_ms": 819,
+      "trigger_execution_ms": 819
+    }
+  ]
+}

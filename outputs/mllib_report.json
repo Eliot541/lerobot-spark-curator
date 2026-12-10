@@ -1,0 +1,260 @@
+{
+  "seed": 42,
+  "feature_columns": [
+    "ep_len",
+    "mean_speed",
+    "std_speed",
+    "p95_jerk",
+    "idle_ratio",
+    "spike_ratio",
+    "path_length",
+    "bbox_volume"
+  ],
+  "kmeans_best_k": 5,
+  "kmeans_sweep": [
+    {
+      "k": 3,
+      "silhouette_score": 0.3912,
+      "training_cost_wssse": 103152.14,
+      "cluster_sizes": [
+        12639,
+        5244,
+        3796
+      ],
+      "elapsed_sec": 9.19
+    },
+    {
+      "k": 4,
+      "silhouette_score": 0.4706,
+      "training_cost_wssse": 86453.22,
+      "cluster_sizes": [
+        1288,
+        12316,
+        3797,
+        4278
+      ],
+      "elapsed_sec": 4.39
+    },
+    {
+      "k": 5,
+      "silhouette_score": 0.6498,
+      "training_cost_wssse": 68508.65,
+      "cluster_sizes": [
+        16108,
+        3038,
+        698,
+        1629,
+        206
+      ],
+      "elapsed_sec": 3.19
+    },
+    {
+      "k": 6,
+      "silhouette_score": 0.5803,
+      "training_cost_wssse": 51653.38,
+      "cluster_sizes": [
+        4246,
+        1270,
+        682,
+        3014,
+        206,
+        12261
+      ],
+      "elapsed_sec": 3.28
+    }
+  ],
+  "cluster_profiles": [
+    {
+      "cluster_id": 0,
+      "episode_count": 16108,
+      "mean_ep_len": 313.1,
+      "mean_speed": 0.6563,
+      "mean_p95_jerk": 241.8,
+      "mean_idle_ratio": 0.0442,
+      "mean_spike_ratio": 0.0089,
+      "mean_path_length": 1.99,
+      "mean_quality_score": 89.45,
+      "gold_pct": 99.71,
+      "episode_pct": 74.3,
+      "dominant_dataset": "droid_1_0_1",
+      "semantic_label": "Mixed Behavior Cluster 0"
+    },
+    {
+      "cluster_id": 1,
+      "episode_count": 3038,
+      "mean_ep_len": 66.7,
+      "mean_speed": 4.6871,
+      "mean_p95_jerk": 1617.57,
+      "mean_idle_ratio": 0.0498,
+      "mean_spike_ratio": 0.0031,
+      "mean_path_length": 0.466,
+      "mean_quality_score": 90.65,
+      "gold_pct": 98.45,
+      "episode_pct": 14.01,
+      "dominant_dataset": "taco_play",
+      "semantic_label": "Short / Compact Trajectory"
+    },
+    {
+      "cluster_id": 2,
+      "episode_count": 698,
+      "mean_ep_len": 85.4,
+      "mean_speed": 4.7073,
+      "mean_p95_jerk": 3277.96,
+      "mean_idle_ratio": 0.1348,
+      "mean_spike_ratio": 0.0442,
+      "mean_path_length": 0.507,
+      "mean_quality_score": 79.8,
+      "gold_pct": 47.99,
+      "episode_pct": 3.22,
+      "dominant_dataset": "taco_play",
+      "semantic_label": "Mixed Behavior Cluster 2"
+    },
+    {
+      "cluster_id": 3,
+      "episode_count": 1629,
+      "mean_ep_len": 114.5,
+      "mean_speed": 0.16,
+      "mean_p95_jerk": 45.68,
+      "mean_idle_ratio": 0.3472,
+      "mean_spike_ratio": 0.0076,
+      "mean_path_length": 0.646,
+      "mean_quality_score": 80.21,
+      "gold_pct": 38.8,
+      "episode_pct": 7.51,
+      "dominant_dataset": "berkeley_autolab_ur5",
+      "semantic_label": "High-Idle Hesitation"
+    },
+    {
+      "cluster_id": 4,
+      "episode_count": 206,
+      "mean_ep_len": 124.5,
+      "mean_speed": 100.9299,
+      "mean_p95_jerk": 13960.87,
+      "mean_idle_ratio": 0.0306,
+      "mean_spike_ratio": 0.0113,
+      "mean_path_length": 1168.363,
+      "mean_quality_score": 87.98,
+      "gold_pct": 96.6,
+      "episode_pct": 0.95,
+      "dominant_dataset": "pusht",
+      "semantic_label": "High-Jerk Dynamic Motion"
+    }
+  ],
+  "classification_results": [
+    {
+      "task": "quality_anomaly_non_gold",
+      "model": "LogisticRegression",
+      "total_samples": 21679,
+      "positive_samples": 1461,
+      "negative_samples": 20218,
+      "train_samples": 17429,
+      "test_samples": 4250,
+      "accuracy": 0.9692,
+      "macro_f1": 0.892,
+      "weighted_f1": 0.9718,
+      "positive_precision": 0.6761,
+      "positive_recall": 0.9813,
+      "positive_f1": 0.8006,
+      "auc_roc": 0.9965,
+      "confusion_matrix": {
+        "tn": 3856,
+        "fp": 126,
+        "fn": 5,
+        "tp": 263
+      },
+      "feature_importances": {},
+      "elapsed_sec": 5.26
+    },
+    {
+      "task": "quality_anomaly_non_gold",
+      "model": "RandomForest",
+      "total_samples": 21679,
+      "positive_samples": 1461,
+      "negative_samples": 20218,
+      "train_samples": 17429,
+      "test_samples": 4250,
+      "accuracy": 0.9873,
+      "macro_f1": 0.9504,
+      "weighted_f1": 0.9878,
+      "positive_precision": 0.8386,
+      "positive_recall": 0.9888,
+      "positive_f1": 0.9075,
+      "auc_roc": 0.9986,
+      "confusion_matrix": {
+        "tn": 3931,
+        "fp": 51,
+        "fn": 3,
+        "tp": 265
+      },
+      "feature_importances": {
+        "ep_len": 0.0675,
+        "mean_speed": 0.1448,
+        "std_speed": 0.0424,
+        "p95_jerk": 0.128,
+        "idle_ratio": 0.3675,
+        "spike_ratio": 0.144,
+        "path_length": 0.0647,
+        "bbox_volume": 0.0412
+      },
+      "elapsed_sec": 8.09
+    },
+    {
+      "task": "droid_episode_success",
+      "model": "LogisticRegression",
+      "total_samples": 15741,
+      "positive_samples": 13007,
+      "negative_samples": 2734,
+      "train_samples": 12659,
+      "test_samples": 3082,
+      "accuracy": 0.7401,
+      "macro_f1": 0.6348,
+      "weighted_f1": 0.7632,
+      "positive_precision": 0.8999,
+      "positive_recall": 0.7718,
+      "positive_f1": 0.8309,
+      "auc_roc": 0.7052,
+      "confusion_matrix": {
+        "tn": 313,
+        "fp": 219,
+        "fn": 582,
+        "tp": 1968
+      },
+      "feature_importances": {},
+      "elapsed_sec": 3.54
+    },
+    {
+      "task": "droid_episode_success",
+      "model": "RandomForest",
+      "total_samples": 15741,
+      "positive_samples": 13007,
+      "negative_samples": 2734,
+      "train_samples": 12659,
+      "test_samples": 3082,
+      "accuracy": 0.8254,
+      "macro_f1": 0.7404,
+      "weighted_f1": 0.8377,
+      "positive_precision": 0.9382,
+      "positive_recall": 0.8447,
+      "positive_f1": 0.889,
+      "auc_roc": 0.8685,
+      "confusion_matrix": {
+        "tn": 390,
+        "fp": 142,
+        "fn": 396,
+        "tp": 2154
+      },
+      "feature_importances": {
+        "ep_len": 0.074,
+        "mean_speed": 0.0243,
+        "std_speed": 0.0616,
+        "p95_jerk": 0.0458,
+        "idle_ratio": 0.0895,
+        "spike_ratio": 0.5217,
+        "path_length": 0.1394,
+        "bbox_volume": 0.0437
+      },
+      "elapsed_sec": 6.79
+    }
+  ],
+  "elapsed_sec": 67.93
+}

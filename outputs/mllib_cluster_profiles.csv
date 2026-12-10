@@ -1,0 +1,6 @@
+cluster_id,episode_count,mean_ep_len,mean_speed,mean_p95_jerk,mean_idle_ratio,mean_spike_ratio,mean_path_length,mean_quality_score,gold_pct,episode_pct,dominant_dataset,semantic_label
+0,16108,313.1,0.6563,241.8,0.0442,0.0089,1.99,89.45,99.71,74.3,droid_1_0_1,Mixed Behavior Cluster 0
+1,3038,66.7,4.6871,1617.57,0.0498,0.0031,0.466,90.65,98.45,14.01,taco_play,Short / Compact Trajectory
+2,698,85.4,4.7073,3277.96,0.1348,0.0442,0.507,79.8,47.99,3.22,taco_play,Mixed Behavior Cluster 2
+3,1629,114.5,0.16,45.68,0.3472,0.0076,0.646,80.21,38.8,7.51,berkeley_autolab_ur5,High-Idle Hesitation
+4,206,124.5,100.9299,13960.87,0.0306,0.0113,1168.363,87.98,96.6,0.95,pusht,High-Jerk Dynamic Motion
