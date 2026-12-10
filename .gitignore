@@ -22,6 +22,7 @@ data/silver/
 data/gold/
 data/stream_input/
 data/checkpoints/
+data/dashboard_cache/
 *.parquet
 
 # Spark runtime artifacts

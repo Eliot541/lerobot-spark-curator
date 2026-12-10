@@ -26,6 +26,36 @@ python -m src.ingest.inspect_schema --config config/datasets.yaml --raw-dir data
 pytest -q
 ```
 
+## Reproduce the Spark system benchmarks
+
+The benchmark commands use the Stage 1 Bronze and Stage 2 Silver Parquet data already on disk. Run the commands sequentially on the same host to avoid contention between measurements. The defaults measure three trials per configuration and use seed 42 for the trial order.
+
+```bash
+python -m src.benchmarks.bench_storage_format
+python -m src.benchmarks.bench_partitioning
+python -m src.benchmarks.bench_cache_parallel --mode cache-shuffle
+python -m src.benchmarks.bench_cache_parallel --mode scale
+python -m src.benchmarks.bench_streaming_latency
+```
+
+Use `--output-dir` to separate runs. The default `outputs/benchmarks/` contains individual trials, means and sample standard deviations, input shard manifests, and compressed Spark event logs. Temporary layouts and replay files are isolated under `--work-dir` and are removed after each command. Use a separate output directory for smoke tests with smaller `--frames`, `--sizes`, or `--files` values.
+
+Generate the four 300 DPI PNG and vector PDF figures with `uv run --no-project --with matplotlib python -m src.benchmarks.plot_results`. The plotting command expects complete three-trial summaries and writes to `outputs/figures/`.
+
+## Interactive 3D Dashboard & Live Demo
+
+The 5-page Streamlit + Plotly dashboard (`dashboard/app.py`) supports both the full Silver/Gold data lake on the VM and a compact real-data showcase cache (`data/dashboard_cache/`) for instant local exploration:
+
+```bash
+# Optional: refresh compact showcase cache from full Silver/Gold Parquet
+python -m dashboard.prepare_cache --silver-dir data/silver --gold-dir data/gold --cache-dir data/dashboard_cache
+
+# Launch the interactive dashboard (open http://localhost:8501)
+streamlit run dashboard/app.py --server.port 8501 --server.headless true
+```
+
+See `docs/demo_script.md` for the 3-minute demonstration storyboard and split-terminal streaming replay commands.
+
 ## Project Layout
 
 ```text
