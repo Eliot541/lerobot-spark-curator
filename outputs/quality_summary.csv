@@ -1,0 +1,7 @@
+dataset_name,total_episodes,total_frames,gold_episodes,silver_episodes,reject_episodes,gold_frames,mean_quality_score,median_quality_score,mean_s_smooth,mean_s_active,mean_s_integrity,mean_s_duration,mean_idle_ratio,mean_spike_ratio,gold_episode_pct,silver_episode_pct,reject_episode_pct
+austin_sirius_dataset,559,279939,559,0,0,279939,88.32,88.47,67.12,99.78,100.0,99.28,0.0022,0.011,100.0,0.0,0.0
+berkeley_autolab_ur5,1000,97939,319,681,0,28529,82.1,78.48,69.93,75.58,100.0,99.66,0.2442,0.011,31.9,68.1,0.0
+droid_1_0_1,15741,4517497,15311,378,52,4432823,88.97,89.67,74.82,93.36,99.79,98.76,0.0664,0.0088,97.27,2.4,0.33
+pusht,206,25650,199,7,0,24925,87.98,88.38,68.64,96.94,100.0,99.15,0.0306,0.0113,96.6,3.4,0.0
+stanford_hydra_dataset,570,358234,570,0,0,358234,87.59,87.54,64.81,99.97,100.0,99.46,0.0003,0.011,100.0,0.0,0.0
+taco_play,3603,237798,3260,343,0,215160,89.03,90.93,74.17,93.57,100.0,100.0,0.0643,0.0094,90.48,9.52,0.0

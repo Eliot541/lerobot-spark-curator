@@ -1,0 +1,7 @@
+dataset_name,fps,raw_frames,after_integrity_frames,dropped_corrupt_frames,after_dedup_frames,dropped_duplicate_frames,silver_frames,silver_episodes,silver_tasks,time_break_frames,idle_frames,idle_ratio,spike_frames,spike_ratio,short_episodes,long_episodes,mean_speed,mean_jerk,elapsed_sec
+pusht,10,25650,25650,0,25650,0,25650,206,1,0,774,0.0302,282,0.011,0,2,101.3806,3761.6978,24.35
+berkeley_autolab_ur5,5,97939,97939,0,97939,0,97939,1000,5,0,24858,0.2538,1067,0.0109,0,7,0.1071,4.3942,17.55
+taco_play,15,237798,237798,0,237798,0,237798,3603,406,0,15281,0.0643,2245,0.0094,0,0,4.8336,504.216,24.09
+stanford_hydra_dataset,10,358234,358234,0,358234,0,358234,570,3,0,100,0.0003,3937,0.011,0,5,0.3738,33.1759,26.54
+austin_sirius_dataset,20,279939,279939,0,279939,0,279939,559,2,0,528,0.0019,3075,0.011,0,4,1.681,486.6964,22.48
+droid_1_0_1,15,4517497,4517497,0,4517497,0,4517497,15741,9923,0,237495,0.0526,42241,0.0094,65,57,0.5951,44.4231,173.26
