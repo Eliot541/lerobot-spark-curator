@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lerobot-spark-curator"
+version = "0.1.0"
+description = "Apache Spark curation, quality evaluation, MLlib analytics, and telemetry monitoring for LeRobot trajectories."
+readme = "README.md"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

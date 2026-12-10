@@ -1,0 +1,258 @@
+{
+  "total_datasets": 6,
+  "total_parquet_files": 19,
+  "total_parquet_mb": 1448.76,
+  "total_downloaded_episodes": 21679,
+  "total_downloaded_frames": 5517057,
+  "datasets": [
+    {
+      "dataset_name": "pusht",
+      "repo_id": "lerobot/pusht",
+      "role": "unit_test_2d",
+      "robot_type": "pusht_2d",
+      "codebase_version": "v3.0",
+      "fps": 10,
+      "meta_total_episodes": 206,
+      "meta_total_frames": 25650,
+      "meta_total_tasks": 1,
+      "downloaded_parquet_files": 1,
+      "downloaded_parquet_mb": 0.64,
+      "downloaded_episodes": 206,
+      "downloaded_frames": 25650,
+      "state_col": "observation.state",
+      "state_shape": [
+        2
+      ],
+      "action_col": "action",
+      "action_shape": [
+        2
+      ],
+      "ee_pos_col": "observation.state",
+      "ee_pos_shape": [
+        2
+      ],
+      "ee_pos_indices": [
+        0,
+        1,
+        null
+      ],
+      "gripper_col": null,
+      "gripper_index": null,
+      "success_col": "next.success",
+      "sample_tasks": [
+        "Push the T-shaped block onto the T-shaped target."
+      ],
+      "status": "VALID"
+    },
+    {
+      "dataset_name": "berkeley_autolab_ur5",
+      "repo_id": "lerobot/berkeley_autolab_ur5",
+      "role": "real_robot_3d",
+      "robot_type": "ur5",
+      "codebase_version": "v3.0",
+      "fps": 5,
+      "meta_total_episodes": 1000,
+      "meta_total_frames": 97939,
+      "meta_total_tasks": 5,
+      "downloaded_parquet_files": 1,
+      "downloaded_parquet_mb": 4.64,
+      "downloaded_episodes": 1000,
+      "downloaded_frames": 97939,
+      "state_col": "observation.state",
+      "state_shape": [
+        8
+      ],
+      "action_col": "action",
+      "action_shape": [
+        7
+      ],
+      "ee_pos_col": "observation.state",
+      "ee_pos_shape": [
+        8
+      ],
+      "ee_pos_indices": [
+        0,
+        1,
+        2
+      ],
+      "gripper_col": "observation.state",
+      "gripper_index": 7,
+      "success_col": null,
+      "sample_tasks": [
+        "sweep the green cloth to the left side of the table",
+        "put the ranch bottle into the pot",
+        "pick up the blue cup and put it into the brown cup. ",
+        "take the tiger out of the red bowl and put it in the grey bowl",
+        "put the marker into the bowl"
+      ],
+      "status": "VALID"
+    },
+    {
+      "dataset_name": "taco_play",
+      "repo_id": "lerobot/taco_play",
+      "role": "real_robot_3d_multitask",
+      "robot_type": "franka_panda",
+      "codebase_version": "v3.0",
+      "fps": 15,
+      "meta_total_episodes": 3603,
+      "meta_total_frames": 237798,
+      "meta_total_tasks": 406,
+      "downloaded_parquet_files": 1,
+      "downloaded_parquet_mb": 14.25,
+      "downloaded_episodes": 3603,
+      "downloaded_frames": 237798,
+      "state_col": "observation.state",
+      "state_shape": [
+        7
+      ],
+      "action_col": "action",
+      "action_shape": [
+        7
+      ],
+      "ee_pos_col": "observation.state",
+      "ee_pos_shape": [
+        7
+      ],
+      "ee_pos_indices": [
+        0,
+        1,
+        2
+      ],
+      "gripper_col": "observation.state",
+      "gripper_index": 6,
+      "success_col": null,
+      "sample_tasks": [
+        "rotate the yellow block to the left",
+        "push right the yellow block",
+        "open the drawer",
+        "place the pink block on top of the purple block",
+        "turn off the blue led light"
+      ],
+      "status": "VALID"
+    },
+    {
+      "dataset_name": "stanford_hydra_dataset",
+      "repo_id": "lerobot/stanford_hydra_dataset",
+      "role": "real_robot_3d_teleop",
+      "robot_type": "franka_panda",
+      "codebase_version": "v3.0",
+      "fps": 10,
+      "meta_total_episodes": 570,
+      "meta_total_frames": 358234,
+      "meta_total_tasks": 3,
+      "downloaded_parquet_files": 1,
+      "downloaded_parquet_mb": 21.12,
+      "downloaded_episodes": 570,
+      "downloaded_frames": 358234,
+      "state_col": "observation.state",
+      "state_shape": [
+        8
+      ],
+      "action_col": "action",
+      "action_shape": [
+        7
+      ],
+      "ee_pos_col": "observation.state",
+      "ee_pos_shape": [
+        8
+      ],
+      "ee_pos_indices": [
+        0,
+        1,
+        2
+      ],
+      "gripper_col": "observation.state",
+      "gripper_index": 7,
+      "success_col": null,
+      "sample_tasks": [
+        "make a cup of coffee with the keurig machine",
+        "palce dishes in the dish rack",
+        "make a piece of toast with the oven"
+      ],
+      "status": "VALID"
+    },
+    {
+      "dataset_name": "austin_sirius_dataset",
+      "repo_id": "lerobot/austin_sirius_dataset",
+      "role": "real_robot_3d_teleop",
+      "robot_type": "franka_panda",
+      "codebase_version": "v3.0",
+      "fps": 20,
+      "meta_total_episodes": 559,
+      "meta_total_frames": 279939,
+      "meta_total_tasks": 2,
+      "downloaded_parquet_files": 1,
+      "downloaded_parquet_mb": 15.06,
+      "downloaded_episodes": 559,
+      "downloaded_frames": 279939,
+      "state_col": "observation.state",
+      "state_shape": [
+        8
+      ],
+      "action_col": "action",
+      "action_shape": [
+        7
+      ],
+      "ee_pos_col": "observation.state",
+      "ee_pos_shape": [
+        8
+      ],
+      "ee_pos_indices": [
+        0,
+        1,
+        2
+      ],
+      "gripper_col": "observation.state",
+      "gripper_index": 7,
+      "success_col": null,
+      "sample_tasks": [
+        "Open the kcup holder, insert the kcup into the holder, and close the kcup holder",
+        "Insert the blue gear onto the right peg, followed by the red gear"
+      ],
+      "status": "VALID"
+    },
+    {
+      "dataset_name": "droid_1_0_1",
+      "repo_id": "lerobot/droid_1.0.1",
+      "role": "real_robot_3d_large_scale",
+      "robot_type": "franka_panda",
+      "codebase_version": "v3.0",
+      "fps": 15,
+      "meta_total_episodes": 95658,
+      "meta_total_frames": 27630375,
+      "meta_total_tasks": 49630,
+      "downloaded_parquet_files": 14,
+      "downloaded_parquet_mb": 1393.05,
+      "downloaded_episodes": 15741,
+      "downloaded_frames": 4517497,
+      "state_col": "observation.state",
+      "state_shape": [
+        8
+      ],
+      "action_col": "action",
+      "action_shape": [
+        8
+      ],
+      "ee_pos_col": "observation.state.cartesian",
+      "ee_pos_shape": [
+        7
+      ],
+      "ee_pos_indices": [
+        0,
+        1,
+        2
+      ],
+      "gripper_col": "observation.state.cartesian",
+      "gripper_index": 6,
+      "success_col": "is_episode_successful",
+      "sample_tasks": [
+        "",
+        "Put the blue block in the green bowl",
+        "Move the bottom right tip of the duvet to the left",
+        "Pick up the longer upright white container from the table and put it in the orange plastic bag",
+        "Move the tile letter s to the left"
+      ],
+      "status": "VALID"
+    }
+  ]
+}

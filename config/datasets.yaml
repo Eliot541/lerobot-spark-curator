@@ -1,0 +1,147 @@
+# Unified dataset registry for LeRobot Bronze -> Silver ingestion.
+# All schema mappings are verified against each dataset's Hugging Face `meta/info.json`
+# and `meta/stats.json` (LeRobot v3.0 Parquet layout, zero video download).
+
+schema_contract:
+  silver_columns:
+    - dataset_name
+    - episode_index
+    - frame_index
+    - task_index
+    - task_desc
+    - timestamp
+    - ee_x
+    - ee_y
+    - ee_z
+    - gripper
+    - action_vec
+    - state_vec
+    - is_episode_successful
+
+datasets:
+  pusht:
+    repo_id: lerobot/pusht
+    role: unit_test_2d
+    robot_type: pusht_2d
+    fps: 10
+    description: "2D planar pushing benchmark for fast unit testing and 2D compatibility."
+    download:
+      allow_patterns:
+        - "meta/*"
+        - "meta/**/*"
+        - "data/**/*.parquet"
+      max_parquet_files: null
+    columns:
+      state_col: observation.state
+      action_col: action
+      ee_pos_col: observation.state
+      ee_pos_indices: [0, 1, null]  # 2D dataset: ee_z defaults to 0.0
+      gripper_col: null
+      gripper_index: null
+      success_col: next.success
+
+  berkeley_autolab_ur5:
+    repo_id: lerobot/berkeley_autolab_ur5
+    role: real_robot_3d
+    robot_type: ur5
+    fps: 5
+    description: "Real UR5 tabletop manipulation with 3D end-effector pose and multi-task annotations."
+    download:
+      allow_patterns:
+        - "meta/*"
+        - "meta/**/*"
+        - "data/**/*.parquet"
+      max_parquet_files: null
+    columns:
+      state_col: observation.state
+      action_col: action
+      ee_pos_col: observation.state
+      ee_pos_indices: [0, 1, 2]
+      gripper_col: observation.state
+      gripper_index: 7
+      success_col: null
+
+  taco_play:
+    repo_id: lerobot/taco_play
+    role: real_robot_3d_multitask
+    robot_type: franka_panda
+    fps: 15
+    description: "Real Franka multi-task manipulation (406 tasks) for partition pruning and workspace analysis."
+    download:
+      allow_patterns:
+        - "meta/*"
+        - "meta/**/*"
+        - "data/**/*.parquet"
+      max_parquet_files: null
+    columns:
+      state_col: observation.state
+      action_col: action
+      ee_pos_col: observation.state
+      ee_pos_indices: [0, 1, 2]
+      gripper_col: observation.state
+      gripper_index: 6
+      success_col: null
+
+  stanford_hydra_dataset:
+    repo_id: lerobot/stanford_hydra_dataset
+    role: real_robot_3d_teleop
+    robot_type: franka_panda
+    fps: 10
+    description: "Real Franka human teleoperation trajectories exhibiting natural idle pauses and jitter."
+    download:
+      allow_patterns:
+        - "meta/*"
+        - "meta/**/*"
+        - "data/**/*.parquet"
+      max_parquet_files: null
+    columns:
+      state_col: observation.state
+      action_col: action
+      ee_pos_col: observation.state
+      ee_pos_indices: [0, 1, 2]
+      gripper_col: observation.state
+      gripper_index: 7
+      success_col: null
+
+  austin_sirius_dataset:
+    repo_id: lerobot/austin_sirius_dataset
+    role: real_robot_3d_teleop
+    robot_type: franka_panda
+    fps: 20
+    description: "High-frequency (20 Hz) Franka teleoperation and human-intervention trajectories."
+    download:
+      allow_patterns:
+        - "meta/*"
+        - "meta/**/*"
+        - "data/**/*.parquet"
+      max_parquet_files: null
+    columns:
+      state_col: observation.state
+      action_col: action
+      ee_pos_col: observation.state
+      ee_pos_indices: [0, 1, 2]
+      gripper_col: observation.state
+      gripper_index: 7
+      success_col: null
+
+  droid_1_0_1:
+    repo_id: lerobot/droid_1.0.1
+    role: real_robot_3d_large_scale
+    robot_type: franka_panda
+    fps: 15
+    description: "Large-scale multi-lab Franka dataset subset (~2.5M frames) with explicit 3D Cartesian pose and episode success labels."
+    download:
+      allow_patterns:
+        - "meta/*"
+        - "meta/**/*"
+        - "data/chunk-000/file-00[0-9].parquet"
+        - "data/chunk-000/file-01[0-3].parquet"
+      max_parquet_files: 14
+    columns:
+      state_col: observation.state
+      action_col: action
+      ee_pos_col: observation.state.cartesian
+      ee_pos_indices: [0, 1, 2]
+      gripper_col: observation.state.cartesian
+      gripper_index: 6
+      success_col: is_episode_successful

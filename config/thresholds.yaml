@@ -1,0 +1,31 @@
+# Thresholds and scoring weights for trajectory cleaning, kinematics, quality tiering, and streaming alerts.
+
+cleaning:
+  min_episode_frames: 15
+  max_episode_length_quantile: 0.99
+  max_dt_fps_multiplier: 5.0
+
+kinematics:
+  idle_action_delta_eps: 1.0e-4
+  jerk_quantile_prob: 0.99
+  jerk_spike_multiplier: 1.0
+
+quality_scoring:
+  weights:
+    smooth: 0.35
+    active: 0.30
+    integrity: 0.20
+    duration: 0.15
+  duration_quantile_bounds:
+    lower: 0.05
+    upper: 0.95
+  tiers:
+    gold_min_score: 80.0
+    silver_min_score: 60.0
+
+streaming:
+  watermark_delay: "5 seconds"
+  window_duration: "2 seconds"
+  slide_duration: "1 second"
+  alert_max_jerk_threshold: 500.0
+  alert_idle_ratio_threshold: 0.80
