@@ -1,0 +1,119 @@
+{
+  "total_micro_batches": 12,
+  "total_input_rows": 7500,
+  "total_window_rows": 124,
+  "total_alerts": 115,
+  "avg_batch_duration_ms": 1326.42,
+  "avg_processed_rows_per_sec": 471.17,
+  "elapsed_sec": 17.05,
+  "progress": [
+    {
+      "batch_id": 0,
+      "timestamp": "2026-12-10T06:44:05.000Z",
+      "num_input_rows": 500,
+      "input_rows_per_sec": 559.91,
+      "processed_rows_per_sec": 325.52,
+      "batch_duration_ms": 1536,
+      "trigger_execution_ms": 1536
+    },
+    {
+      "batch_id": 1,
+      "timestamp": "2026-12-10T06:44:06.538Z",
+      "num_input_rows": 750,
+      "input_rows_per_sec": 487.65,
+      "processed_rows_per_sec": 536.86,
+      "batch_duration_ms": 1397,
+      "trigger_execution_ms": 1397
+    },
+    {
+      "batch_id": 2,
+      "timestamp": "2026-12-10T06:44:07.937Z",
+      "num_input_rows": 750,
+      "input_rows_per_sec": 536.1,
+      "processed_rows_per_sec": 549.45,
+      "batch_duration_ms": 1365,
+      "trigger_execution_ms": 1365
+    },
+    {
+      "batch_id": 3,
+      "timestamp": "2026-12-10T06:44:09.303Z",
+      "num_input_rows": 750,
+      "input_rows_per_sec": 549.05,
+      "processed_rows_per_sec": 556.38,
+      "batch_duration_ms": 1348,
+      "trigger_execution_ms": 1348
+    },
+    {
+      "batch_id": 4,
+      "timestamp": "2026-12-10T06:44:10.653Z",
+      "num_input_rows": 750,
+      "input_rows_per_sec": 555.56,
+      "processed_rows_per_sec": 600.96,
+      "batch_duration_ms": 1248,
+      "trigger_execution_ms": 1248
+    },
+    {
+      "batch_id": 5,
+      "timestamp": "2026-12-10T06:44:11.903Z",
+      "num_input_rows": 500,
+      "input_rows_per_sec": 400.0,
+      "processed_rows_per_sec": 431.41,
+      "batch_duration_ms": 1159,
+      "trigger_execution_ms": 1159
+    },
+    {
+      "batch_id": 6,
+      "timestamp": "2026-12-10T06:44:13.064Z",
+      "num_input_rows": 500,
+      "input_rows_per_sec": 430.66,
+      "processed_rows_per_sec": 381.68,
+      "batch_duration_ms": 1310,
+      "trigger_execution_ms": 1310
+    },
+    {
+      "batch_id": 7,
+      "timestamp": "2026-12-10T06:44:14.376Z",
+      "num_input_rows": 750,
+      "input_rows_per_sec": 571.65,
+      "processed_rows_per_sec": 563.91,
+      "batch_duration_ms": 1330,
+      "trigger_execution_ms": 1330
+    },
+    {
+      "batch_id": 8,
+      "timestamp": "2026-12-10T06:44:15.708Z",
+      "num_input_rows": 750,
+      "input_rows_per_sec": 563.06,
+      "processed_rows_per_sec": 529.66,
+      "batch_duration_ms": 1416,
+      "trigger_execution_ms": 1416
+    },
+    {
+      "batch_id": 9,
+      "timestamp": "2026-12-10T06:44:17.126Z",
+      "num_input_rows": 500,
+      "input_rows_per_sec": 352.61,
+      "processed_rows_per_sec": 356.13,
+      "batch_duration_ms": 1404,
+      "trigger_execution_ms": 1404
+    },
+    {
+      "batch_id": 10,
+      "timestamp": "2026-12-10T06:44:18.534Z",
+      "num_input_rows": 750,
+      "input_rows_per_sec": 532.67,
+      "processed_rows_per_sec": 608.77,
+      "batch_duration_ms": 1232,
+      "trigger_execution_ms": 1232
+    },
+    {
+      "batch_id": 11,
+      "timestamp": "2026-12-10T06:44:19.768Z",
+      "num_input_rows": 250,
+      "input_rows_per_sec": 202.59,
+      "processed_rows_per_sec": 213.31,
+      "batch_duration_ms": 1172,
+      "trigger_execution_ms": 1172
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+layout,pushdown,repeats,result_rows_mean,result_rows_sd,query_s_mean,query_s_sd,scan_files_mean,scan_files_sd,scan_file_bytes_mean,scan_file_bytes_sd,scan_output_rows_mean,scan_output_rows_sd,hive_partitions_read_mean,hive_partitions_read_sd
+hive_partitioned,False,3,1462,0.0,12.921334025666587,1.0701305926897478,1,0.0,424161,0.0,2838,0.0,1,0.0
+hive_partitioned,True,3,1462,0.0,12.900834907999979,0.41690508613886773,1,0.0,424161,0.0,2838,0.0,1,0.0
+unpartitioned,False,3,1462,0.0,0.7385385053332811,0.0718580201854367,16,0.0,145477942,0.0,1000000,0.0,0,0.0
+unpartitioned,True,3,1462,0.0,0.4484749756666133,0.06201363527673676,16,0.0,145477942,0.0,20000,0.0,0,0.0

@@ -1,0 +1,27 @@
+{
+  "application_id": "local-1796885007622",
+  "spark_version": "3.5.10",
+  "platform": "Linux-6.8.0-1077-gcp-x86_64-with-glibc2.35",
+  "options": {
+    "output_dir": "outputs/benchmarks",
+    "work_dir": "scratch",
+    "silver_dir": "data/silver",
+    "repeats": 3,
+    "seed": 42,
+    "master": "local[4]",
+    "driver_memory": "6g",
+    "shuffle_partitions": 4,
+    "ui_port": 4040,
+    "rates": [
+      500,
+      2000,
+      5000
+    ],
+    "file_interval_ms": 500,
+    "files": 30,
+    "drain_timeout": 180,
+    "max_files_per_trigger": 8,
+    "thresholds_config": "config/thresholds.yaml"
+  },
+  "adaptive_execution": false
+}

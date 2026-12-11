@@ -1,0 +1,87 @@
+{
+  "rows": 1000000,
+  "dataset": "taco_play",
+  "task_index": 15,
+  "min_timestamp_inclusive": 1.0666667222976685,
+  "max_timestamp_inclusive": 3.2666666507720947,
+  "files_on_disk": {
+    "unpartitioned": 16,
+    "hive_partitioned": 2323
+  },
+  "samples": {
+    "taco_play": [
+      {
+        "source": "data/silver/dataset_name=taco_play/part-00000-0f320afe-af2e-4fe3-b43f-4e10f25b4902-c000.snappy.parquet",
+        "shard_batch": 0,
+        "rows": 52998
+      },
+      {
+        "source": "data/silver/dataset_name=taco_play/part-00001-0f320afe-af2e-4fe3-b43f-4e10f25b4902-c000.snappy.parquet",
+        "shard_batch": 0,
+        "rows": 52338
+      },
+      {
+        "source": "data/silver/dataset_name=taco_play/part-00002-0f320afe-af2e-4fe3-b43f-4e10f25b4902-c000.snappy.parquet",
+        "shard_batch": 0,
+        "rows": 53460
+      },
+      {
+        "source": "data/silver/dataset_name=taco_play/part-00003-0f320afe-af2e-4fe3-b43f-4e10f25b4902-c000.snappy.parquet",
+        "shard_batch": 0,
+        "rows": 58080
+      },
+      {
+        "source": "data/silver/dataset_name=taco_play/part-00004-0f320afe-af2e-4fe3-b43f-4e10f25b4902-c000.snappy.parquet",
+        "shard_batch": 0,
+        "rows": 20922
+      }
+    ],
+    "droid_1_0_1": [
+      {
+        "source": "data/silver/dataset_name=droid_1_0_1/part-00000-e19adcf0-8a19-4cca-969e-7cdc3af36ca0-c000.snappy.parquet",
+        "shard_batch": 0,
+        "rows": 100000
+      },
+      {
+        "source": "data/silver/dataset_name=droid_1_0_1/part-00000-e19adcf0-8a19-4cca-969e-7cdc3af36ca0-c000.snappy.parquet",
+        "shard_batch": 1,
+        "rows": 100000
+      },
+      {
+        "source": "data/silver/dataset_name=droid_1_0_1/part-00000-e19adcf0-8a19-4cca-969e-7cdc3af36ca0-c000.snappy.parquet",
+        "shard_batch": 2,
+        "rows": 100000
+      },
+      {
+        "source": "data/silver/dataset_name=droid_1_0_1/part-00000-e19adcf0-8a19-4cca-969e-7cdc3af36ca0-c000.snappy.parquet",
+        "shard_batch": 3,
+        "rows": 100000
+      },
+      {
+        "source": "data/silver/dataset_name=droid_1_0_1/part-00000-e19adcf0-8a19-4cca-969e-7cdc3af36ca0-c000.snappy.parquet",
+        "shard_batch": 4,
+        "rows": 29851
+      },
+      {
+        "source": "data/silver/dataset_name=droid_1_0_1/part-00001-e19adcf0-8a19-4cca-969e-7cdc3af36ca0-c000.snappy.parquet",
+        "shard_batch": 0,
+        "rows": 100000
+      },
+      {
+        "source": "data/silver/dataset_name=droid_1_0_1/part-00001-e19adcf0-8a19-4cca-969e-7cdc3af36ca0-c000.snappy.parquet",
+        "shard_batch": 1,
+        "rows": 100000
+      },
+      {
+        "source": "data/silver/dataset_name=droid_1_0_1/part-00001-e19adcf0-8a19-4cca-969e-7cdc3af36ca0-c000.snappy.parquet",
+        "shard_batch": 2,
+        "rows": 100000
+      },
+      {
+        "source": "data/silver/dataset_name=droid_1_0_1/part-00001-e19adcf0-8a19-4cca-969e-7cdc3af36ca0-c000.snappy.parquet",
+        "shard_batch": 3,
+        "rows": 32351
+      }
+    ]
+  }
+}

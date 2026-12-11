@@ -154,8 +154,12 @@ def run_streaming_monitor(
     available_now: bool = False,
     clean_start: bool = False,
     max_files_per_trigger: int = 8,
+    expected_input_rows: int | None = None,
+    query_name: str | None = None,
 ) -> dict[str, Any]:
     """Start Structured Streaming monitor and return summary + recentProgress telemetry."""
+    if expected_input_rows is not None and (expected_input_rows <= 0 or duration_sec is None or available_now):
+        raise ValueError("An expected input count requires a positive count and a bounded live query")
     if clean_start:
         for d in (alerts_dir, metrics_dir, checkpoint_dir):
             if d.exists():
@@ -180,11 +184,11 @@ def run_streaming_monitor(
     batch_stats = {"batches": 0, "total_window_rows": 0, "total_alerts": 0}
 
     def _sink_batch(batch_df: DataFrame, batch_id: int) -> None:
-        if batch_df.isEmpty():
-            return
         cached = batch_df.withColumn("batch_id", F.lit(int(batch_id))).cache()
         try:
             row_cnt = cached.count()
+            if not row_cnt:
+                return
             cached.write.mode("append").parquet(str(metrics_dir))
 
             alerts_df = cached.filter(F.col("alert_level") != F.lit("NORMAL"))
@@ -216,6 +220,8 @@ def run_streaming_monitor(
         .option("checkpointLocation", str(checkpoint_dir))
         .foreachBatch(_sink_batch)
     )
+    if query_name is not None:
+        writer = writer.queryName(query_name)
     if available_now:
         writer = writer.trigger(availableNow=True)
     else:
@@ -224,21 +230,29 @@ def run_streaming_monitor(
     query = writer.start()
     progress_by_id: dict[int, dict[str, Any]] = {}
     t0 = time.perf_counter()
+    def record_progress() -> None:
+        for progress in extract_progress_records(query.recentProgress):
+            batch_id = progress["batch_id"]
+            if progress["num_input_rows"] or batch_id not in progress_by_id:
+                progress_by_id[batch_id] = progress
+
     try:
         if available_now:
             query.awaitTermination()
         elif duration_sec is not None:
             while query.isActive and (time.perf_counter() - t0) < duration_sec:
-                for p in extract_progress_records(query.recentProgress):
-                    progress_by_id[p["batch_id"]] = p
-                time.sleep(0.5)
+                record_progress()
+                if expected_input_rows is not None:
+                    processed = sum(batch["num_input_rows"] for batch in progress_by_id.values())
+                    if processed >= expected_input_rows:
+                        break
+                time.sleep(0.25 if expected_input_rows is not None else 0.5)
             query.stop()
             query.awaitTermination(timeout=15)
         else:
             query.awaitTermination()
     finally:
-        for p in extract_progress_records(query.recentProgress):
-            progress_by_id[p["batch_id"]] = p
+        record_progress()
         if query.isActive:
             query.stop()
 
@@ -251,6 +265,8 @@ def run_streaming_monitor(
         round(sum(r["processed_rows_per_sec"] for r in non_empty) / len(non_empty), 2) if non_empty else 0.0
     )
     total_input_rows = sum(r["num_input_rows"] for r in non_empty)
+    if expected_input_rows is not None and total_input_rows != expected_input_rows:
+        raise RuntimeError(f"Stream processed {total_input_rows} of {expected_input_rows} expected rows")
 
     return {
         "total_micro_batches": len(non_empty),

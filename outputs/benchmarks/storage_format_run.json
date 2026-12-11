@@ -1,0 +1,19 @@
+{
+  "application_id": "local-1796884626585",
+  "spark_version": "3.5.10",
+  "platform": "Linux-6.8.0-1077-gcp-x86_64-with-glibc2.35",
+  "options": {
+    "output_dir": "outputs/benchmarks",
+    "work_dir": "scratch",
+    "silver_dir": "data/silver",
+    "repeats": 3,
+    "seed": 42,
+    "master": "local[4]",
+    "driver_memory": "8g",
+    "shuffle_partitions": 16,
+    "ui_port": 4040,
+    "frames": 1000000,
+    "write_partitions": 16
+  },
+  "adaptive_execution": false
+}

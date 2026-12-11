@@ -1,0 +1,137 @@
+{
+  "total_micro_batches": 14,
+  "total_input_rows": 30000,
+  "total_window_rows": 164,
+  "total_alerts": 108,
+  "avg_batch_duration_ms": 1105.14,
+  "avg_processed_rows_per_sec": 1954.34,
+  "elapsed_sec": 16.69,
+  "progress": [
+    {
+      "batch_id": 0,
+      "timestamp": "2026-12-10T06:44:56.000Z",
+      "num_input_rows": 2000,
+      "input_rows_per_sec": 2000.0,
+      "processed_rows_per_sec": 1715.27,
+      "batch_duration_ms": 1166,
+      "trigger_execution_ms": 1166
+    },
+    {
+      "batch_id": 1,
+      "timestamp": "2026-12-10T06:44:57.167Z",
+      "num_input_rows": 3000,
+      "input_rows_per_sec": 2570.69,
+      "processed_rows_per_sec": 2757.35,
+      "batch_duration_ms": 1088,
+      "trigger_execution_ms": 1088
+    },
+    {
+      "batch_id": 2,
+      "timestamp": "2026-12-10T06:44:58.256Z",
+      "num_input_rows": 2000,
+      "input_rows_per_sec": 1836.55,
+      "processed_rows_per_sec": 1845.02,
+      "batch_duration_ms": 1084,
+      "trigger_execution_ms": 1084
+    },
+    {
+      "batch_id": 3,
+      "timestamp": "2026-12-10T06:44:59.341Z",
+      "num_input_rows": 2000,
+      "input_rows_per_sec": 1843.32,
+      "processed_rows_per_sec": 1808.32,
+      "batch_duration_ms": 1106,
+      "trigger_execution_ms": 1106
+    },
+    {
+      "batch_id": 4,
+      "timestamp": "2026-12-10T06:45:00.449Z",
+      "num_input_rows": 2000,
+      "input_rows_per_sec": 1805.05,
+      "processed_rows_per_sec": 1862.2,
+      "batch_duration_ms": 1074,
+      "trigger_execution_ms": 1074
+    },
+    {
+      "batch_id": 5,
+      "timestamp": "2026-12-10T06:45:01.524Z",
+      "num_input_rows": 2000,
+      "input_rows_per_sec": 1860.47,
+      "processed_rows_per_sec": 2484.47,
+      "batch_duration_ms": 805,
+      "trigger_execution_ms": 805
+    },
+    {
+      "batch_id": 6,
+      "timestamp": "2026-12-10T06:45:02.330Z",
+      "num_input_rows": 2000,
+      "input_rows_per_sec": 2481.39,
+      "processed_rows_per_sec": 1808.32,
+      "batch_duration_ms": 1106,
+      "trigger_execution_ms": 1106
+    },
+    {
+      "batch_id": 7,
+      "timestamp": "2026-12-10T06:45:03.437Z",
+      "num_input_rows": 2000,
+      "input_rows_per_sec": 1806.68,
+      "processed_rows_per_sec": 1846.72,
+      "batch_duration_ms": 1083,
+      "trigger_execution_ms": 1083
+    },
+    {
+      "batch_id": 8,
+      "timestamp": "2026-12-10T06:45:04.521Z",
+      "num_input_rows": 2000,
+      "input_rows_per_sec": 1845.02,
+      "processed_rows_per_sec": 1824.82,
+      "batch_duration_ms": 1095,
+      "trigger_execution_ms": 1095
+    },
+    {
+      "batch_id": 9,
+      "timestamp": "2026-12-10T06:45:05.618Z",
+      "num_input_rows": 3000,
+      "input_rows_per_sec": 2734.73,
+      "processed_rows_per_sec": 2542.37,
+      "batch_duration_ms": 1180,
+      "trigger_execution_ms": 1180
+    },
+    {
+      "batch_id": 10,
+      "timestamp": "2026-12-10T06:45:06.799Z",
+      "num_input_rows": 2000,
+      "input_rows_per_sec": 1693.48,
+      "processed_rows_per_sec": 1584.79,
+      "batch_duration_ms": 1262,
+      "trigger_execution_ms": 1262
+    },
+    {
+      "batch_id": 11,
+      "timestamp": "2026-12-10T06:45:08.063Z",
+      "num_input_rows": 3000,
+      "input_rows_per_sec": 2373.42,
+      "processed_rows_per_sec": 2759.89,
+      "batch_duration_ms": 1087,
+      "trigger_execution_ms": 1087
+    },
+    {
+      "batch_id": 12,
+      "timestamp": "2026-12-10T06:45:09.151Z",
+      "num_input_rows": 2000,
+      "input_rows_per_sec": 1838.24,
+      "processed_rows_per_sec": 1601.28,
+      "batch_duration_ms": 1249,
+      "trigger_execution_ms": 1249
+    },
+    {
+      "batch_id": 13,
+      "timestamp": "2026-12-10T06:45:10.401Z",
+      "num_input_rows": 1000,
+      "input_rows_per_sec": 800.0,
+      "processed_rows_per_sec": 919.96,
+      "batch_duration_ms": 1087,
+      "trigger_execution_ms": 1087
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+*(2) HashAggregate(keys=[dataset_name#734, task_index#735], functions=[count(1), avg(speed#725), avg(jerk#727), avg(element_at(action_vec#719, 1, None, false)), sum(is_idle#730)], output=[dataset_name#734, task_index#735, rows#790L, mean_speed#792, mean_jerk#794, mean_action_0#796, idle_frames#798L])
++- Exchange hashpartitioning(dataset_name#734, task_index#735, 16), ENSURE_REQUIREMENTS, [plan_id=399]
+   +- *(1) HashAggregate(keys=[dataset_name#734, task_index#735], functions=[partial_count(1), partial_avg(speed#725), partial_avg(jerk#727), partial_avg(element_at(action_vec#719, 1, None, false)), partial_sum(is_idle#730)], output=[dataset_name#734, task_index#735, count#814L, sum#815, count#816L, sum#817, count#818L, sum#819, count#820L, sum#821L])
+      +- *(1) Project [action_vec#719, speed#725, jerk#727, is_idle#730, dataset_name#734, task_index#735]
+         +- *(1) Filter ((isnotnull(timestamp#713) AND (timestamp#713 >= 1.0666667222976685)) AND (timestamp#713 <= 3.2666666507720947))
+            +- *(1) ColumnarToRow
+               +- FileScan parquet [timestamp#713,action_vec#719,speed#725,jerk#727,is_idle#730,dataset_name#734,task_index#735] Batched: true, DataFilters: [isnotnull(timestamp#713), (timestamp#713 >= 1.0666667222976685), (timestamp#713 <= 3.26666665077..., Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/home/jameswu/lerobot-stage4-eb6BHH/scratch/partition-r_mj1aus/hi..., PartitionFilters: [isnotnull(dataset_name#734), isnotnull(task_index#735), (dataset_name#734 = taco_play), (task_in..., PushedFilters: [IsNotNull(timestamp), GreaterThanOrEqual(timestamp,1.0666667222976685), LessThanOrEqual(timestam..., ReadSchema: struct<timestamp:double,action_vec:array<double>,speed:double,jerk:double,is_idle:int>
+

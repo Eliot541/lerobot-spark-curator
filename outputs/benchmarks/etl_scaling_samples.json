@@ -1,0 +1,295 @@
+{
+  "100000": [
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-000.parquet",
+      "shard_batch": 0,
+      "rows": 100000
+    }
+  ],
+  "500000": [
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-000.parquet",
+      "shard_batch": 0,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-000.parquet",
+      "shard_batch": 1,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-000.parquet",
+      "shard_batch": 2,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-000.parquet",
+      "shard_batch": 3,
+      "rows": 21344
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-001.parquet",
+      "shard_batch": 0,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-001.parquet",
+      "shard_batch": 1,
+      "rows": 78656
+    }
+  ],
+  "1000000": [
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-000.parquet",
+      "shard_batch": 0,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-000.parquet",
+      "shard_batch": 1,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-000.parquet",
+      "shard_batch": 2,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-000.parquet",
+      "shard_batch": 3,
+      "rows": 21344
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-001.parquet",
+      "shard_batch": 0,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-001.parquet",
+      "shard_batch": 1,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-001.parquet",
+      "shard_batch": 2,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-001.parquet",
+      "shard_batch": 3,
+      "rows": 19370
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-002.parquet",
+      "shard_batch": 0,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-002.parquet",
+      "shard_batch": 1,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-002.parquet",
+      "shard_batch": 2,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-002.parquet",
+      "shard_batch": 3,
+      "rows": 18776
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-003.parquet",
+      "shard_batch": 0,
+      "rows": 40510
+    }
+  ],
+  "3000000": [
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-000.parquet",
+      "shard_batch": 0,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-000.parquet",
+      "shard_batch": 1,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-000.parquet",
+      "shard_batch": 2,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-000.parquet",
+      "shard_batch": 3,
+      "rows": 21344
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-001.parquet",
+      "shard_batch": 0,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-001.parquet",
+      "shard_batch": 1,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-001.parquet",
+      "shard_batch": 2,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-001.parquet",
+      "shard_batch": 3,
+      "rows": 19370
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-002.parquet",
+      "shard_batch": 0,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-002.parquet",
+      "shard_batch": 1,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-002.parquet",
+      "shard_batch": 2,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-002.parquet",
+      "shard_batch": 3,
+      "rows": 18776
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-003.parquet",
+      "shard_batch": 0,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-003.parquet",
+      "shard_batch": 1,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-003.parquet",
+      "shard_batch": 2,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-003.parquet",
+      "shard_batch": 3,
+      "rows": 21076
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-004.parquet",
+      "shard_batch": 0,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-004.parquet",
+      "shard_batch": 1,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-004.parquet",
+      "shard_batch": 2,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-004.parquet",
+      "shard_batch": 3,
+      "rows": 22315
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-005.parquet",
+      "shard_batch": 0,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-005.parquet",
+      "shard_batch": 1,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-005.parquet",
+      "shard_batch": 2,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-005.parquet",
+      "shard_batch": 3,
+      "rows": 24600
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-006.parquet",
+      "shard_batch": 0,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-006.parquet",
+      "shard_batch": 1,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-006.parquet",
+      "shard_batch": 2,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-006.parquet",
+      "shard_batch": 3,
+      "rows": 25757
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-007.parquet",
+      "shard_batch": 0,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-007.parquet",
+      "shard_batch": 1,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-007.parquet",
+      "shard_batch": 2,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-007.parquet",
+      "shard_batch": 3,
+      "rows": 28957
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-008.parquet",
+      "shard_batch": 0,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-008.parquet",
+      "shard_batch": 1,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-008.parquet",
+      "shard_batch": 2,
+      "rows": 100000
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-008.parquet",
+      "shard_batch": 3,
+      "rows": 19815
+    },
+    {
+      "source": "data/raw/droid_1_0_1/data/chunk-000/file-009.parquet",
+      "shard_batch": 0,
+      "rows": 97990
+    }
+  ]
+}

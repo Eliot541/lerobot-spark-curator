@@ -36,3 +36,7 @@ derby.log
 *.pem
 *.key
 .env
+
+# Benchmark runtime logs & binary Spark event logs
+outputs/benchmarks/event_logs/
+outputs/benchmarks/logs/
