@@ -23,7 +23,8 @@ from dashboard.data_loader import (
 from dashboard.prepare_cache import build_dashboard_cache
 
 
-def test_prepare_cache_and_data_loader_roundtrip(tmp_path: Path) -> None:
+@pytest.fixture
+def sample_cache(tmp_path: Path) -> Path:
     silver_dir = tmp_path / "data" / "silver" / "dataset_name=mini_bot"
     gold_clusters = tmp_path / "data" / "gold" / "mllib_clusters" / "dataset_name=mini_bot"
     gold_metrics = tmp_path / "data" / "gold" / "stream_metrics"
@@ -142,11 +143,15 @@ def test_prepare_cache_and_data_loader_roundtrip(tmp_path: Path) -> None:
     assert stats["sample_frames"] == 20
     assert stats["stream_alert_rows"] == 1
 
+    return cache_dir
+
+
+def test_prepare_cache_and_data_loader_roundtrip(tmp_path: Path, sample_cache: Path) -> None:
     # Verify fallback mode when full silver/gold are absent
     fallback_root = tmp_path / "fallback_repo"
     (fallback_root / "data").mkdir(parents=True)
     (fallback_root / "data" / "dashboard_cache").mkdir()
-    for p in cache_dir.iterdir():
+    for p in sample_cache.iterdir():
         (fallback_root / "data" / "dashboard_cache" / p.name).write_bytes(p.read_bytes())
 
     fb_paths = DashboardPaths(repo_root=fallback_root)
@@ -182,3 +187,66 @@ def test_streamlit_app_renders_without_exception() -> None:
     at.run()
     assert not at.exception, f"Dashboard raised exception: {at.exception}"
     assert len(at.tabs) == 5
+
+
+def test_bilingual_dashboard_preserves_selections(sample_cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import streamlit as st
+    from streamlit.testing.v1 import AppTest
+
+    # A fresh checkout has no real Parquet files. Use the same synthetic data as the loader test.
+    monkeypatch.setattr(DashboardPaths, "data_dir", property(lambda self: sample_cache.parent))
+    st.cache_data.clear()
+    app_path = Path(__file__).resolve().parent.parent / "dashboard" / "app.py"
+    at = AppTest.from_file(str(app_path), default_timeout=45).run()
+    assert not at.exception
+    assert at.radio(key="language").value == "中文"
+    chinese_tabs = [tab.label for tab in at.tabs]
+    assert chinese_tabs[1] == "2. 三维轨迹对比"
+    assert "数据集" in at.dataframe[0].value.columns
+
+    # Exercise non-default selections, including two integer IDs with translated labels.
+    episodes = {}
+    for key in ("gold_ep_select", "low_ep_select"):
+        widget = at.selectbox(key=key)
+        episodes[key] = 1 if key == "gold_ep_select" else 0
+        assert widget.value != episodes[key]
+        widget.select(episodes[key])
+    at.selectbox(key="trajectory_color").select("speed")
+    at.selectbox(key="alert_level_filter").select("WARNING")
+    at.radio(key="pca_color_by").set_value("quality_tier")
+    at.multiselect(key="overview_datasets").set_value([])
+    at.run()
+    assert not at.exception
+    if "dashboard_tab" in at.session_state:
+        at.session_state["dashboard_tab"] = chinese_tabs[1]
+        at.run()
+        assert at.session_state["dashboard_tab"] == chinese_tabs[1]
+
+    for lang, series, column in [("English", "EE Trajectory", "Dataset"), ("中文", "末端执行器轨迹", "数据集")]:
+        at.radio(key="language").set_value(lang).run()
+        assert not at.exception
+        tabs = [tab.label for tab in at.tabs]
+        if lang == "English":
+            assert tabs[1] == "2. 3D Trajectory Comparison"
+            assert all(a != b for a, b in zip(tabs, chinese_tabs))
+        else:
+            assert tabs == chinese_tabs
+        if "dashboard_tab" in at.session_state:
+            assert at.session_state["dashboard_tab"] == tabs[1]
+        assert column in at.dataframe[0].value.columns
+        assert at.multiselect(key="overview_datasets").value == []
+        assert at.radio(key="pca_color_by").value == "quality_tier"
+        color = at.selectbox(key="trajectory_color")
+        assert color.value == "speed"
+        assert color.proto.set_value
+        assert color.proto.raw_value == ("Speed" if lang == "English" else "速度")
+        assert at.selectbox(key="alert_level_filter").value == "WARNING"
+        for key, ep in episodes.items():
+            selected = at.selectbox(key=key)
+            assert selected.value == ep
+            assert selected.proto.set_value
+            assert selected.proto.raw_value == selected.format_func(ep)
+        chart = json.loads(at.tabs[1].get("plotly_chart")[0].proto.spec)
+        assert chart["data"][0]["name"] == series
+        assert str(episodes["gold_ep_select"]) in chart["layout"]["title"]["text"]
+    st.cache_data.clear()

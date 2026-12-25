@@ -11,6 +11,7 @@ Pages:
 from __future__ import annotations
 
 import time
+from inspect import signature
 from pathlib import Path
 from typing import Any
 
@@ -18,8 +19,8 @@ import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 import streamlit as st
+from plotly.subplots import make_subplots
 
 from dashboard.data_loader import (
     DashboardPaths,
@@ -33,9 +34,11 @@ from dashboard.data_loader import (
     load_stream_alerts,
     load_stream_metrics,
 )
+from dashboard.i18n import Translator
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PATHS = DashboardPaths(repo_root=REPO_ROOT)
+ENGLISH = Translator(zh=False)
 
 TIER_COLORS = {
     "Gold": "#16a34a",
@@ -48,6 +51,10 @@ ALERT_COLORS = {
     "WARNING": "#f59e0b",
     "NORMAL": "#16a34a",
 }
+
+
+def _tier_colors(t: Translator) -> dict[str, str]:
+    return {t.label(tier): color for tier, color in TIER_COLORS.items()}
 
 
 @st.cache_data(show_spinner=False)
@@ -78,11 +85,13 @@ def build_3d_trajectory_figure(
     traj_df: pd.DataFrame,
     title: str,
     color_metric: str = "jerk",
+    *,
+    t: Translator = ENGLISH,
 ) -> go.Figure:
     """Create an interactive 3D end-effector trajectory plot with spike & idle overlays."""
     fig = go.Figure()
     if traj_df.empty:
-        fig.update_layout(title=f"{title} (No frames available)", height=440)
+        fig.update_layout(title=title + t("（暂无可用帧）", " (No frames available)"), height=440)
         return fig
 
     color_vals = traj_df[color_metric].astype(float) if color_metric in traj_df.columns else traj_df["frame_index"]
@@ -95,25 +104,29 @@ def build_3d_trajectory_figure(
             y=traj_df["ee_y"],
             z=traj_df["ee_z"],
             mode="lines+markers",
-            name="EE Trajectory",
-            line=dict(color=color_vals, colorscale="Turbo", cmin=0.0, cmax=cmax, width=5),
-            marker=dict(
-                size=3,
-                color=color_vals,
-                colorscale="Turbo",
-                cmin=0.0,
-                cmax=cmax,
-                colorbar=dict(title=color_metric, len=0.65, thickness=12),
-            ),
+            name=t("末端执行器轨迹", "EE Trajectory"),
+            line={"color": color_vals, "colorscale": "Turbo", "cmin": 0.0, "cmax": cmax, "width": 5},
+            marker={
+                "size": 3,
+                "color": color_vals,
+                "colorscale": "Turbo",
+                "cmin": 0.0,
+                "cmax": cmax,
+                "colorbar": {"title": t.label(color_metric), "len": 0.65, "thickness": 12},
+            },
             customdata=np.stack(
                 [traj_df["frame_index"], traj_df["speed"], traj_df["jerk"], traj_df["is_idle"], traj_df["is_spike"]],
                 axis=-1,
             ),
-            hovertemplate=(
+            hovertemplate=t(
+                "帧号 %{customdata[0]}<br>"
+                "XYZ　(%{x:.3f}, %{y:.3f}, %{z:.3f})<br>"
+                "速度 %{customdata[1]:.3f} | 加加速度 %{customdata[2]:.2f}<br>"
+                "空闲 %{customdata[3]} | 尖峰 %{customdata[4]}<extra></extra>",
                 "Frame %{customdata[0]}<br>"
                 "XYZ: (%{x:.3f}, %{y:.3f}, %{z:.3f})<br>"
                 "Speed: %{customdata[1]:.3f} | Jerk: %{customdata[2]:.2f}<br>"
-                "Idle: %{customdata[3]} | Spike: %{customdata[4]}<extra></extra>"
+                "Idle: %{customdata[3]} | Spike: %{customdata[4]}<extra></extra>",
             ),
         )
     )
@@ -125,8 +138,8 @@ def build_3d_trajectory_figure(
             y=[traj_df["ee_y"].iloc[0]],
             z=[traj_df["ee_z"].iloc[0]],
             mode="markers",
-            name="Start",
-            marker=dict(size=7, color="#16a34a", symbol="circle"),
+            name=t("起点", "Start"),
+            marker={"size": 7, "color": "#16a34a", "symbol": "circle"},
         )
     )
     fig.add_trace(
@@ -135,8 +148,8 @@ def build_3d_trajectory_figure(
             y=[traj_df["ee_y"].iloc[-1]],
             z=[traj_df["ee_z"].iloc[-1]],
             mode="markers",
-            name="End",
-            marker=dict(size=7, color="#2563eb", symbol="square"),
+            name=t("终点", "End"),
+            marker={"size": 7, "color": "#2563eb", "symbol": "square"},
         )
     )
 
@@ -149,8 +162,8 @@ def build_3d_trajectory_figure(
                 y=spikes["ee_y"],
                 z=spikes["ee_z"],
                 mode="markers",
-                name=f"Jerk Spikes ({len(spikes)})",
-                marker=dict(size=6, color="#dc2626", symbol="diamond", line=dict(color="white", width=1)),
+                name=t("加加速度尖峰", "Jerk Spikes") + f" ({len(spikes)})",
+                marker={"size": 6, "color": "#dc2626", "symbol": "diamond", "line": {"color": "white", "width": 1}},
             )
         )
 
@@ -165,34 +178,37 @@ def build_3d_trajectory_figure(
                 y=idle_plot["ee_y"],
                 z=idle_plot["ee_z"],
                 mode="markers",
-                name=f"Idle Frames ({len(idle)})",
-                marker=dict(size=4, color="#f59e0b", opacity=0.65),
+                name=t("空闲帧", "Idle Frames") + f" ({len(idle)})",
+                marker={"size": 4, "color": "#f59e0b", "opacity": 0.65},
             )
         )
 
     fig.update_layout(
         title=title,
         height=460,
-        margin=dict(l=0, r=0, t=42, b=0),
-        legend=dict(orientation="h", yanchor="bottom", y=0.01, xanchor="left", x=0.01),
-        scene=dict(
-            xaxis_title="ee_x",
-            yaxis_title="ee_y",
-            zaxis_title="ee_z",
-            aspectmode="data",
-        ),
+        margin={"l": 0, "r": 0, "t": 42, "b": 0},
+        legend={"orientation": "h", "yanchor": "bottom", "y": 0.01, "xanchor": "left", "x": 0.01},
+        scene={
+            "xaxis_title": t("末端 X", "ee_x"),
+            "yaxis_title": t("末端 Y", "ee_y"),
+            "zaxis_title": t("末端 Z", "ee_z"),
+            "aspectmode": "data",
+        },
     )
     return fig
 
 
-def build_waveform_figure(traj_df: pd.DataFrame, title: str) -> go.Figure:
+def build_waveform_figure(traj_df: pd.DataFrame, title: str, *, t: Translator = ENGLISH) -> go.Figure:
     """Create synchronized Speed & Jerk time-series plots with spike & idle markers."""
     fig = make_subplots(
         rows=2,
         cols=1,
         shared_xaxes=True,
         vertical_spacing=0.08,
-        subplot_titles=("Action Speed (||da|| / dt)", "Kinematic Jerk (|da/dt^2|)"),
+        subplot_titles=(
+            t("动作速度 (||da|| / dt)", "Action Speed (||da|| / dt)"),
+            t("加加速度 (|da/dt^2|)", "Kinematic Jerk (|da/dt^2|)"),
+        ),
     )
     if traj_df.empty:
         fig.update_layout(title=title, height=340)
@@ -200,7 +216,9 @@ def build_waveform_figure(traj_df: pd.DataFrame, title: str) -> go.Figure:
 
     x_axis = traj_df["frame_index"]
     fig.add_trace(
-        go.Scatter(x=x_axis, y=traj_df["speed"], mode="lines", name="Speed", line=dict(color="#2563eb", width=2)),
+        go.Scatter(
+            x=x_axis, y=traj_df["speed"], mode="lines", name=t.label("speed"), line={"color": "#2563eb", "width": 2}
+        ),
         row=1,
         col=1,
     )
@@ -211,15 +229,17 @@ def build_waveform_figure(traj_df: pd.DataFrame, title: str) -> go.Figure:
                 x=idle["frame_index"],
                 y=idle["speed"],
                 mode="markers",
-                name="Idle",
-                marker=dict(color="#f59e0b", size=5, opacity=0.8),
+                name=t("空闲", "Idle"),
+                marker={"color": "#f59e0b", "size": 5, "opacity": 0.8},
             ),
             row=1,
             col=1,
         )
 
     fig.add_trace(
-        go.Scatter(x=x_axis, y=traj_df["jerk"], mode="lines", name="Jerk", line=dict(color="#7c3aed", width=1.8)),
+        go.Scatter(
+            x=x_axis, y=traj_df["jerk"], mode="lines", name=t.label("jerk"), line={"color": "#7c3aed", "width": 1.8}
+        ),
         row=2,
         col=1,
     )
@@ -230,25 +250,32 @@ def build_waveform_figure(traj_df: pd.DataFrame, title: str) -> go.Figure:
                 x=spikes["frame_index"],
                 y=spikes["jerk"],
                 mode="markers",
-                name="Jerk Spike",
-                marker=dict(color="#dc2626", size=7, symbol="diamond"),
+                name=t("加加速度尖峰", "Jerk Spike"),
+                marker={"color": "#dc2626", "size": 7, "symbol": "diamond"},
             ),
             row=2,
             col=1,
         )
 
-    fig.update_xaxes(title_text="Frame Index", row=2, col=1)
+    fig.update_xaxes(title_text=t("帧号", "Frame Index"), row=2, col=1)
     fig.update_layout(
         title=title,
         height=350,
-        margin=dict(l=10, r=10, t=42, b=10),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0),
+        margin={"l": 10, "r": 10, "t": 42, "b": 10},
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1.0},
     )
     return fig
 
 
-def render_tab1_overview(reports: dict[str, Any], catalog_df: pd.DataFrame, selected_datasets: list[str]) -> None:
-    st.subheader("Data Panorama & Bronze -> Silver -> Gold Curation Overview")
+def render_tab1_overview(
+    reports: dict[str, Any], catalog_df: pd.DataFrame, selected_datasets: list[str], t: Translator
+) -> None:
+    st.subheader(
+        t(
+            "数据概览与清洗流程（青铜层 → 白银层 → 黄金层）",
+            "Data Panorama & Bronze -> Silver -> Gold Curation Overview",
+        )
+    )
     funnel = reports["funnel"]
     quality = reports["quality"]
 
@@ -260,42 +287,46 @@ def render_tab1_overview(reports: dict[str, Any], catalog_df: pd.DataFrame, sele
     spike_frames = funnel.get("total_spike_frames", 0)
 
     c1, c2, c3, c4, c5 = st.columns(5)
-    c1.metric("Total Frames (Bronze)", f"{total_frames:,}")
-    c2.metric("Total Episodes", f"{total_eps:,}")
-    c3.metric("Gold Tier Episodes", f"{gold_eps:,}", f"{gold_pct:.1f}%")
-    c4.metric("Idle Frames Flagged", f"{idle_frames:,}", f"{idle_frames * 100.0 / max(total_frames, 1):.2f}%")
-    c5.metric("Jerk Spikes Flagged", f"{spike_frames:,}", f"{spike_frames * 100.0 / max(total_frames, 1):.2f}%")
+    c1.metric(t("原始总帧数", "Total Frames (Bronze)"), f"{total_frames:,}")
+    c2.metric(t("轨迹总数", "Total Episodes"), f"{total_eps:,}")
+    c3.metric(t("金级轨迹数", "Gold Tier Episodes"), f"{gold_eps:,}", f"{gold_pct:.1f}%")
+    c4.metric(
+        t("空闲帧数", "Idle Frames Flagged"), f"{idle_frames:,}", f"{idle_frames * 100.0 / max(total_frames, 1):.2f}%"
+    )
+    c5.metric(
+        t("加加速度尖峰帧数", "Jerk Spikes Flagged"),
+        f"{spike_frames:,}",
+        f"{spike_frames * 100.0 / max(total_frames, 1):.2f}%",
+    )
 
     col_left, col_right = st.columns([1.15, 1.0])
 
     with col_left:
         # Curation funnel across frames
         curated_gold_frames = quality.get("exported_gold_frames", 0)
-        active_frames = max(total_frames - idle_frames, 0)
         funnel_df = pd.DataFrame(
             {
                 "Stage": [
-                    "1. Bronze Raw Loaded",
-                    "2. Integrity & Dedup (Silver)",
-                    "3. Gold Tier Curated Frames",
-                    "4. Active Non-Idle Motion Frames",
+                    t("1. 已加载原始帧", "1. Bronze Raw Loaded"),
+                    t("2. 完整性校验与去重", "2. Integrity & Dedup (Silver)"),
+                    t("3. 金级精选帧", "3. Gold Tier Curated Frames"),
                 ],
                 "Frames": [
                     total_frames,
                     funnel.get("total_silver_frames", total_frames),
                     curated_gold_frames,
-                    active_frames,
                 ],
             }
         )
         fig_funnel = px.funnel(
             funnel_df,
+            labels=t.labels,
             x="Frames",
             y="Stage",
-            title="Frame-Level Data Curation Funnel",
+            title=t("帧级数据清洗漏斗", "Frame-Level Data Curation Funnel"),
             color_discrete_sequence=["#2563eb"],
         )
-        fig_funnel.update_layout(height=360, margin=dict(l=10, r=10, t=40, b=10))
+        fig_funnel.update_layout(height=360, margin={"l": 10, "r": 10, "t": 40, "b": 10})
         st.plotly_chart(fig_funnel, use_container_width=True)
 
     with col_right:
@@ -310,16 +341,20 @@ def render_tab1_overview(reports: dict[str, Any], catalog_df: pd.DataFrame, sele
             }
         )
         fig_pie = px.pie(
-            tier_df,
+            t.categories(tier_df, "Tier"),
+            labels=t.labels,
             names="Tier",
             values="Episodes",
             hole=0.45,
             color="Tier",
-            color_discrete_map=TIER_COLORS,
-            title="Episode Quality Tier Distribution (21,679 Episodes)",
+            color_discrete_map=_tier_colors(t),
+            title=t(
+                f"轨迹质量等级分布（共 {total_eps:,} 条）",
+                f"Episode Quality Tier Distribution ({total_eps:,} Episodes)",
+            ),
         )
         fig_pie.update_traces(textposition="inside", textinfo="percent+label")
-        fig_pie.update_layout(height=360, margin=dict(l=10, r=10, t=40, b=10))
+        fig_pie.update_layout(height=360, margin={"l": 10, "r": 10, "t": 40, "b": 10})
         st.plotly_chart(fig_pie, use_container_width=True)
 
     # Per-dataset summary bar + score histogram
@@ -338,34 +373,53 @@ def render_tab1_overview(reports: dict[str, Any], catalog_df: pd.DataFrame, sele
                 {"gold_episode_pct": "Gold", "silver_episode_pct": "Silver", "reject_episode_pct": "Reject"}
             )
             fig_stack = px.bar(
-                melted,
+                t.categories(melted, "Tier"),
+                labels=t.labels,
                 x="dataset_name",
                 y="Percentage",
                 color="Tier",
-                color_discrete_map=TIER_COLORS,
+                color_discrete_map=_tier_colors(t),
                 barmode="stack",
-                title="Quality Tier Share by Dataset (%)",
+                title=t("各数据集的质量等级占比 (%)", "Quality Tier Share by Dataset (%)"),
             )
-            fig_stack.update_layout(height=360, xaxis_title="", yaxis_title="Share (%)")
+            fig_stack.update_layout(height=360, xaxis_title="", yaxis_title=t("占比 (%)", "Share (%)"))
             st.plotly_chart(fig_stack, use_container_width=True)
 
         with col_b:
             if not catalog_df.empty:
-                sub_cat = catalog_df[catalog_df["dataset_name"].isin(selected_datasets)] if selected_datasets else catalog_df
+                sub_cat = (
+                    catalog_df[catalog_df["dataset_name"].isin(selected_datasets)] if selected_datasets else catalog_df
+                )
                 fig_hist = px.histogram(
-                    sub_cat,
+                    t.categories(sub_cat, "quality_tier"),
+                    labels=t.labels,
                     x="quality_score",
                     color="quality_tier",
                     nbins=40,
-                    color_discrete_map=TIER_COLORS,
-                    title="Episode Quality Score Distribution (0–100)",
+                    color_discrete_map=_tier_colors(t),
+                    title=t("轨迹质量评分分布（0–100）", "Episode Quality Score Distribution (0–100)"),
                 )
-                fig_hist.add_vline(x=80, line_dash="dash", line_color="#16a34a", annotation_text="Gold (80)")
-                fig_hist.add_vline(x=60, line_dash="dash", line_color="#dc2626", annotation_text="Reject (60)")
-                fig_hist.update_layout(height=360, xaxis_title="Quality Score", yaxis_title="Episodes")
+                fig_hist.update_traces(
+                    hovertemplate=(
+                        "%{fullData.name}<br>"
+                        + t.label("quality_score")
+                        + " %{x}<br>"
+                        + t.label("Episodes")
+                        + " %{y}<extra></extra>"
+                    )
+                )
+                fig_hist.add_vline(
+                    x=80, line_dash="dash", line_color="#16a34a", annotation_text=t("金级 (80)", "Gold (80)")
+                )
+                fig_hist.add_vline(
+                    x=60, line_dash="dash", line_color="#dc2626", annotation_text=t("淘汰 (60)", "Reject (60)")
+                )
+                fig_hist.update_layout(
+                    height=360, xaxis_title=t("质量评分", "Quality Score"), yaxis_title=t.label("Episodes")
+                )
                 st.plotly_chart(fig_hist, use_container_width=True)
 
-        st.markdown("#### Dataset-Level Quality & Kinematic Summary")
+        st.markdown(t("#### 各数据集的质量与运动学指标", "#### Dataset-Level Quality & Kinematic Summary"))
         display_cols = [
             "dataset_name",
             "total_episodes",
@@ -377,7 +431,7 @@ def render_tab1_overview(reports: dict[str, Any], catalog_df: pd.DataFrame, sele
             "mean_idle_ratio",
             "mean_spike_ratio",
         ]
-        st.dataframe(filtered_ds[[c for c in display_cols if c in filtered_ds.columns]], use_container_width=True, hide_index=True)
+        st.dataframe(t.table(filtered_ds.filter(items=display_cols)), use_container_width=True, hide_index=True)
 
     # Highlight DROID real-world success validation
     if not catalog_df.empty:
@@ -392,20 +446,36 @@ def render_tab1_overview(reports: dict[str, Any], catalog_df: pd.DataFrame, sele
                 mean_len=("ep_len", "mean"),
             )
             if True in grp.index and False in grp.index:
+                failed, success = grp.loc[False], grp.loc[True]
+                multiple = failed.mean_idle / max(success.mean_idle, 1e-6)
                 st.info(
-                    f"**Unsupervised Kinematic Validation on DROID (`15,741` labeled episodes):** "
-                    f"Failed trajectories (`{int(grp.loc[False, 'episodes']):,}`) exhibit "
-                    f"**{grp.loc[False, 'mean_idle'] * 100:.2f}%** mean idle ratio vs "
-                    f"**{grp.loc[True, 'mean_idle'] * 100:.2f}%** for successful ones "
-                    f"(**{grp.loc[False, 'mean_idle'] / max(grp.loc[True, 'mean_idle'], 1e-6):.1f}x higher**), "
-                    f"scoring **{grp.loc[False, 'mean_score']:.2f}** vs **{grp.loc[True, 'mean_score']:.2f}** without using success labels."
+                    t(
+                        f"**DROID 无监督运动学验证（{int(grp.episodes.sum()):,} 条有标签轨迹）**　"
+                        f"失败轨迹共 {int(failed.episodes):,} 条，平均空闲帧占比为 **{failed.mean_idle:.2%}**，"
+                        f"是成功轨迹（**{success.mean_idle:.2%}**）的 **{multiple:.1f} 倍**。"
+                        f"评分未使用成败标签，失败与成功轨迹的平均得分分别为 **{failed.mean_score:.2f}** 和 **{success.mean_score:.2f}**。",
+                        f"**Unsupervised Kinematic Validation on DROID ({int(grp.episodes.sum()):,} labeled episodes)** — "
+                        f"Failed trajectories ({int(failed.episodes):,}) have a mean idle ratio of **{failed.mean_idle:.2%}**, "
+                        f"**{multiple:.1f}×** the rate for successful ones (**{success.mean_idle:.2%}**). "
+                        f"Without using success labels, they score **{failed.mean_score:.2f}** vs **{success.mean_score:.2f}**.",
+                    )
                 )
 
 
-def render_tab2_3d_comparison(catalog_df: pd.DataFrame) -> None:
-    st.subheader("Interactive 3D End-Effector Trajectory Cleaning Comparison (Gold vs Silver/Reject)")
+def render_tab2_3d_comparison(catalog_df: pd.DataFrame, t: Translator) -> None:
+    st.subheader(
+        t(
+            "末端执行器三维轨迹对比",
+            "Interactive 3D End-Effector Trajectory Cleaning Comparison (Gold vs Silver/Reject)",
+        )
+    )
     if catalog_df.empty:
-        st.warning("Episode catalog not found. Run `python -m dashboard.prepare_cache` or mount `data/gold/mllib_clusters`.")
+        st.warning(
+            t(
+                "未找到轨迹目录。请运行 `python -m dashboard.prepare_cache` 或挂载 `data/gold/mllib_clusters`。",
+                "Episode catalog not found. Run `python -m dashboard.prepare_cache` or mount `data/gold/mllib_clusters`.",
+            )
+        )
         return
 
     all_datasets = sorted(catalog_df["dataset_name"].unique().tolist())
@@ -414,97 +484,108 @@ def render_tab2_3d_comparison(catalog_df: pd.DataFrame) -> None:
 
     ctrl1, ctrl2 = st.columns([2, 1])
     with ctrl1:
-        ds_name = st.selectbox("Select Robot Dataset", all_datasets, index=all_datasets.index(default_ds))
+        ds_name = st.selectbox(
+            t("选择机器人数据集", "Select Robot Dataset"),
+            all_datasets,
+            index=all_datasets.index(default_ds),
+            key="trajectory_dataset",
+        )
     with ctrl2:
-        color_metric = st.selectbox("3D Color Mapping", ["jerk", "speed", "timestamp"], index=0)
+        color_metric = st.selectbox(
+            t("三维轨迹着色指标", "3D Color Mapping"),
+            ["jerk", "speed", "timestamp"],
+            format_func=t.label,
+            key="trajectory_color",
+        )
 
     ds_cat = catalog_df[catalog_df["dataset_name"] == ds_name].copy()
     avail_eps = list_available_trajectory_episodes(PATHS, ds_name)
     if avail_eps is not None:
         ds_cat = ds_cat[ds_cat["episode_index"].isin(avail_eps)]
         st.caption(
-            f"Showing **{len(ds_cat)}** real curated high/low-score showcase episodes for `{ds_name}` "
-            f"(connect to full `data/silver/` on VM to browse all episodes)."
+            t(
+                f"当前展示 `{ds_name}` 的 **{len(ds_cat)}** 条高分和低分真实轨迹样本。连接服务器上的完整 `data/silver/` 即可浏览全部轨迹。",
+                f"Showing **{len(ds_cat)}** real curated high/low-score showcase episodes for `{ds_name}` "
+                "(connect to full `data/silver/` on VM to browse all episodes).",
+            )
         )
 
     if ds_cat.empty:
-        st.warning(f"No trajectory frames available for `{ds_name}`.")
+        st.warning(t(f"`{ds_name}` 暂无可用轨迹帧。", f"No trajectory frames available for `{ds_name}`."))
         return
 
+    st.caption(t(
+        "左右列表分别列出得分最高和最低的 25 条可用轨迹，实际等级以评分为准。三维图使用末端坐标，速度与加加速度由动作向量差分估算。",
+        "Lists show up to 25 highest and lowest scores. Check the actual tier. Positions are end-effector coordinates, while speed and jerk use action differences.",
+    ))
     sorted_high = ds_cat.sort_values(["quality_score", "episode_index"], ascending=[False, True])
     sorted_low = ds_cat.sort_values(["quality_score", "episode_index"], ascending=[True, True])
 
     def _fmt_ep(row: pd.Series) -> str:
+        tier = t.label(row["quality_tier"])
+        issue = t.label(row["primary_issue"])
         return (
-            f"Ep #{int(row['episode_index'])} | {row['quality_tier']} ({row['quality_score']:.1f}) | "
-            f"len={int(row['ep_len'])} | idle={row['idle_ratio'] * 100:.1f}% | "
-            f"spike={row['spike_ratio'] * 100:.2f}% | {row['primary_issue']}"
+            f"#{int(row['episode_index'])} | {tier} ({row['quality_score']:.1f}) | "
+            f"{int(row['ep_len'])} {t('帧', 'frames')} | {t('空闲', 'Idle')} {row['idle_ratio']:.1%} | "
+            f"{t('尖峰', 'Spikes')} {row['spike_ratio']:.2%} | {issue}"
         )
 
-    high_options = sorted_high.head(25)
-    low_options = sorted_low.head(25)
+    def _comparison_column(options: pd.DataFrame, high: bool) -> None:
+        labels = {int(row["episode_index"]): _fmt_ep(row) for _, row in options.head(25).iterrows()}
+        if high:
+            st.markdown(t("### 高分轨迹", "### Highest scores"))
+            prompt = t("选择高分轨迹", "Select high-score episode")
+        else:
+            st.markdown(
+                t("### 低分轨迹", "### Lowest scores")
+            )
+            prompt = t("选择低分轨迹", "Select Low-Score Episode")
+        ep = st.selectbox(
+            prompt,
+            options=list(labels),
+            format_func=labels.get,
+            key="gold_ep_select" if high else "low_ep_select",
+        )
+        meta = ds_cat[ds_cat["episode_index"] == ep].iloc[0]
+        tier = t.label(meta["quality_tier"])
+        detail = tier if high else f"{tier} ({t.label(meta['primary_issue'])})"
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric(t.label("Score"), f"{meta['quality_score']:.1f}", detail)
+        m2.metric(t.label("Frames"), f"{int(meta['ep_len'])}")
+        m3.metric(t("空闲帧占比", "Idle Ratio"), f"{meta['idle_ratio']:.1%}")
+        m4.metric(t("加加速度 P95", "P95 Jerk"), f"{meta['p95_jerk']:.1f}")
 
-    high_labels = {int(r["episode_index"]): _fmt_ep(r) for _, r in high_options.iterrows()}
-    low_labels = {int(r["episode_index"]): _fmt_ep(r) for _, r in low_options.iterrows()}
+        traj = _cached_trajectory(ds_name, int(ep))
+        name = t(f"{tier}轨迹 #{ep}", f"{tier} Ep #{ep}")
+        wave_title = t("速度与加加速度波形", "Speed & Jerk Waveforms")
+        st.plotly_chart(
+            build_3d_trajectory_figure(traj, f"{name} ({ds_name})", color_metric=color_metric, t=t),
+            use_container_width=True,
+        )
+        st.plotly_chart(
+            build_waveform_figure(traj, f"{name} — {wave_title}", t=t),
+            use_container_width=True,
+        )
 
     col_l, col_r = st.columns(2)
     with col_l:
-        st.markdown("### High-Quality Trajectory (Gold)")
-        gold_ep = st.selectbox(
-            "Select Gold Episode",
-            options=list(high_labels.keys()),
-            format_func=lambda eid: high_labels[eid],
-            key="gold_ep_select",
-        )
-        gold_meta = ds_cat[ds_cat["episode_index"] == gold_ep].iloc[0]
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Score", f"{gold_meta['quality_score']:.1f}", gold_meta["quality_tier"])
-        m2.metric("Frames", f"{int(gold_meta['ep_len'])}")
-        m3.metric("Idle Ratio", f"{gold_meta['idle_ratio'] * 100:.1f}%")
-        m4.metric("P95 Jerk", f"{gold_meta['p95_jerk']:.1f}")
-
-        gold_traj = _cached_trajectory(ds_name, int(gold_ep))
-        st.plotly_chart(
-            build_3d_trajectory_figure(gold_traj, f"Gold Ep #{gold_ep} ({ds_name})", color_metric=color_metric),
-            use_container_width=True,
-        )
-        st.plotly_chart(
-            build_waveform_figure(gold_traj, f"Gold Ep #{gold_ep} — Speed & Jerk Waveforms"),
-            use_container_width=True,
-        )
-
+        _comparison_column(sorted_high, high=True)
     with col_r:
-        st.markdown("### Low-Quality / Anomalous Trajectory (Silver / Reject)")
-        low_ep = st.selectbox(
-            "Select Low-Score Episode",
-            options=list(low_labels.keys()),
-            format_func=lambda eid: low_labels[eid],
-            key="low_ep_select",
-        )
-        low_meta = ds_cat[ds_cat["episode_index"] == low_ep].iloc[0]
-        n1, n2, n3, n4 = st.columns(4)
-        n1.metric("Score", f"{low_meta['quality_score']:.1f}", f"{low_meta['quality_tier']} ({low_meta['primary_issue']})")
-        n2.metric("Frames", f"{int(low_meta['ep_len'])}")
-        n3.metric("Idle Ratio", f"{low_meta['idle_ratio'] * 100:.1f}%")
-        n4.metric("P95 Jerk", f"{low_meta['p95_jerk']:.1f}")
-
-        low_traj = _cached_trajectory(ds_name, int(low_ep))
-        st.plotly_chart(
-            build_3d_trajectory_figure(low_traj, f"{low_meta['quality_tier']} Ep #{low_ep} ({ds_name})", color_metric=color_metric),
-            use_container_width=True,
-        )
-        st.plotly_chart(
-            build_waveform_figure(low_traj, f"{low_meta['quality_tier']} Ep #{low_ep} — Speed & Jerk Waveforms"),
-            use_container_width=True,
-        )
+        _comparison_column(sorted_low, high=False)
 
 
-def render_tab3_mllib(reports: dict[str, Any], catalog_df: pd.DataFrame) -> None:
-    st.subheader("Workspace Distribution & Spark MLlib Clustering / Classification Insights")
+def render_tab3_mllib(reports: dict[str, Any], catalog_df: pd.DataFrame, t: Translator) -> None:
+    st.subheader(
+        t(
+            "工作空间分布与 Spark MLlib 聚类和分类分析",
+            "Workspace Distribution & Spark MLlib Clustering / Classification Insights",
+        )
+    )
     k_sweep = reports["k_sweep"]
     profiles = reports["cluster_profiles"]
     cls_metrics = reports["cls_metrics"]
     mllib_json = reports["mllib"]
+    best_k = mllib_json.get("kmeans_best_k", 5)
 
     col1, col2 = st.columns([1.0, 1.3])
     with col1:
@@ -517,9 +598,9 @@ def render_tab3_mllib(reports: dict[str, Any], catalog_df: pd.DataFrame) -> None
                     mode="lines+markers+text",
                     text=[f"{v:.4f}" for v in k_sweep["silhouette_score"]],
                     textposition="top center",
-                    name="Silhouette Score",
-                    line=dict(color="#2563eb", width=3),
-                    marker=dict(size=9),
+                    name=t("轮廓系数", "Silhouette Score"),
+                    line={"color": "#2563eb", "width": 3},
+                    marker={"size": 9},
                 ),
                 secondary_y=False,
             )
@@ -527,72 +608,91 @@ def render_tab3_mllib(reports: dict[str, Any], catalog_df: pd.DataFrame) -> None
                 go.Bar(
                     x=k_sweep["k"],
                     y=k_sweep["training_cost_wssse"],
-                    name="WSSSE Cost",
+                    name=t("簇内误差平方和", "WSSSE Cost"),
                     opacity=0.25,
                     marker_color="#64748b",
                 ),
                 secondary_y=True,
             )
             fig_k.update_layout(
-                title=f"K-Means Model Selection (Optimal K = {mllib_json.get('kmeans_best_k', 5)})",
+                title=t(f"K-Means 模型选择（最优 K = {best_k}）", f"K-Means Model Selection (Optimal K = {best_k})"),
                 height=380,
-                xaxis=dict(dtick=1, title="Number of Clusters (K)"),
+                xaxis={"dtick": 1, "title": t("聚类数 (K)", "Number of Clusters (K)")},
             )
-            fig_k.update_yaxes(title_text="Silhouette Score", secondary_y=False)
+            fig_k.update_yaxes(title_text=t("轮廓系数", "Silhouette Score"), secondary_y=False)
             fig_k.update_yaxes(title_text="WSSSE", secondary_y=True)
             st.plotly_chart(fig_k, use_container_width=True)
 
     with col2:
         if not catalog_df.empty and "pca_x" in catalog_df.columns:
             color_by = st.radio(
-                "PCA Scatter Color By",
+                t("PCA 散点图着色依据", "PCA Scatter Color By"),
                 ["cluster_label", "quality_tier", "dataset_name"],
                 horizontal=True,
                 key="pca_color_by",
+                format_func=t.label,
             )
             sample_n = min(len(catalog_df), 4500)
             plot_df = catalog_df.sample(n=sample_n, random_state=42) if len(catalog_df) > sample_n else catalog_df
             fig_pca = px.scatter(
-                plot_df,
+                t.categories(plot_df, "quality_tier", "cluster_label"),
+                labels=t.labels,
                 x="pca_x",
                 y="pca_y",
                 color=color_by,
-                color_discrete_map=TIER_COLORS if color_by == "quality_tier" else None,
+                color_discrete_map=_tier_colors(t) if color_by == "quality_tier" else None,
                 hover_data=["dataset_name", "episode_index", "quality_score", "idle_ratio", "spike_ratio"],
                 opacity=0.65,
-                title=f"Spark MLlib PCA 2D Projection ({sample_n:,} sampled / {len(catalog_df):,} episodes)",
+                title=t(
+                    f"Spark MLlib PCA 二维投影（抽样 {sample_n:,} 条，共 {len(catalog_df):,} 条）",
+                    f"Spark MLlib PCA 2D Projection ({sample_n:,} sampled / {len(catalog_df):,} episodes)",
+                ),
             )
-            fig_pca.update_traces(marker=dict(size=5))
-            fig_pca.update_layout(height=360, margin=dict(l=10, r=10, t=42, b=10))
+            fig_pca.update_traces(marker={"size": 5})
+            fig_pca.update_layout(height=360, margin={"l": 10, "r": 10, "t": 42, "b": 10})
             st.plotly_chart(fig_pca, use_container_width=True)
 
     if not profiles.empty:
-        st.markdown("#### K-Means Cluster Physical Profiles (Optimal K=5)")
-        st.dataframe(profiles, use_container_width=True, hide_index=True)
+        st.markdown(
+            t(
+                f"#### K-Means 各簇运动特征（最优 K = {best_k}）",
+                f"#### K-Means Cluster Physical Profiles (Optimal K={best_k})",
+            )
+        )
+        st.dataframe(t.table(profiles, "semantic_label"), use_container_width=True, hide_index=True)
 
     if not catalog_df.empty:
-        st.markdown("#### Kinematic Feature Distributions Across Datasets")
+        st.markdown(t("#### 各数据集的运动学特征分布", "#### Kinematic Feature Distributions Across Datasets"))
         feat_choice = st.selectbox(
-            "Inspect Kinematic Distribution",
+            t("选择运动学指标", "Inspect Kinematic Distribution"),
             ["idle_ratio", "spike_ratio", "quality_score", "ep_len", "path_length"],
-            index=0,
+            format_func=t.label,
+            key="kinematic_feature",
         )
         fig_box = px.box(
             catalog_df,
+            labels=t.labels,
             x="dataset_name",
             y=feat_choice,
             color="dataset_name",
             points=False,
-            title=f"Distribution of `{feat_choice}` by Robot Dataset",
+            title=t(
+                f"各数据集的{t.label(feat_choice)}分布", f"Distribution of {t.label(feat_choice)} by Robot Dataset"
+            ),
         )
         fig_box.update_layout(height=340, showlegend=False, xaxis_title="")
         st.plotly_chart(fig_box, use_container_width=True)
 
     # Supervised Classification comparison + Confusion Matrices + Feature Importances
-    st.markdown("#### Supervised Classification: Logistic Regression vs Random Forest")
+    st.markdown(
+        t("#### 监督分类 · 逻辑回归与随机森林", "#### Supervised Classification: Logistic Regression vs Random Forest")
+    )
+    st.caption(t("非金级识别拟合评分规则，DROID 成败预测使用原始标签。此处展示原实验，标准化和类别权重使用了全样本统计。", "Non-Gold models fit the scoring rule. DROID uses task outcomes. Original runs used full-sample scaling and class counts."))
     if not cls_metrics.empty:
         task_names = cls_metrics["task"].unique().tolist()
-        selected_task = st.selectbox("Select Classification Task", task_names, index=0)
+        selected_task = st.selectbox(
+            t("选择分类任务", "Select Classification Task"), task_names, format_func=t.label, key="classification_task"
+        )
         task_df = cls_metrics[cls_metrics["task"] == selected_task]
 
         c_left, c_mid, c_right = st.columns([1.2, 1.0, 1.1])
@@ -604,28 +704,34 @@ def render_tab3_mllib(reports: dict[str, Any], catalog_df: pd.DataFrame) -> None
                 value_name="Score",
             )
             fig_cls = px.bar(
-                m_melt,
+                t.categories(m_melt, "Metric", "model"),
+                labels=t.labels,
                 x="Metric",
                 y="Score",
                 color="model",
                 barmode="group",
                 text_auto=".4f",
-                title=f"Model Comparison ({selected_task})",
+                title=t(f"模型对比（{t.label(selected_task)}）", f"Model Comparison ({t.label(selected_task)})"),
             )
             fig_cls.update_yaxes(range=[0.0, 1.08])
             fig_cls.update_layout(height=340)
             st.plotly_chart(fig_cls, use_container_width=True)
 
         with c_mid:
-            rf_row = task_df[task_df["model"] == "RandomForest"].iloc[0] if (task_df["model"] == "RandomForest").any() else task_df.iloc[0]
+            rf_row = (
+                task_df[task_df["model"] == "RandomForest"].iloc[0]
+                if (task_df["model"] == "RandomForest").any()
+                else task_df.iloc[0]
+            )
             cm = np.array([[int(rf_row["tn"]), int(rf_row["fp"])], [int(rf_row["fn"]), int(rf_row["tp"])]])
             fig_cm = px.imshow(
                 cm,
+                labels={"x": t("预测类别", "Predicted"), "y": t("实际类别", "Actual"), "color": t.label("Episodes")},
                 text_auto=True,
-                x=["Pred 0", "Pred 1"],
-                y=["True 0", "True 1"],
+                x=[t("预测 0", "Pred 0"), t("预测 1", "Pred 1")],
+                y=[t("实际 0", "True 0"), t("实际 1", "True 1")],
                 color_continuous_scale="Blues",
-                title=f"Confusion Matrix ({rf_row['model']})",
+                title=t(f"混淆矩阵（{t.label(rf_row['model'])}）", f"Confusion Matrix ({t.label(rf_row['model'])})"),
             )
             fig_cm.update_layout(height=340, coloraxis_showscale=False)
             st.plotly_chart(fig_cm, use_container_width=True)
@@ -633,76 +739,110 @@ def render_tab3_mllib(reports: dict[str, Any], catalog_df: pd.DataFrame) -> None
         with c_right:
             cls_records = mllib_json.get("classification_results", [])
             rf_imp = next(
-                (r.get("feature_importances", {}) for r in cls_records if r.get("task") == selected_task and r.get("model") == "RandomForest"),
+                (
+                    r.get("feature_importances", {})
+                    for r in cls_records
+                    if r.get("task") == selected_task and r.get("model") == "RandomForest"
+                ),
                 {},
             )
             if rf_imp:
-                imp_df = (
-                    pd.DataFrame([{"Feature": k, "Importance": v} for k, v in rf_imp.items()])
-                    .sort_values("Importance", ascending=True)
+                imp_df = pd.DataFrame([{"Feature": k, "Importance": v} for k, v in rf_imp.items()]).sort_values(
+                    "Importance", ascending=True
                 )
                 fig_imp = px.bar(
-                    imp_df,
+                    t.categories(imp_df, "Feature"),
+                    labels=t.labels,
                     x="Importance",
                     y="Feature",
                     orientation="h",
                     text_auto=".3f",
-                    title="RandomForest Feature Importances",
+                    title=t("随机森林特征重要性", "RandomForest Feature Importances"),
                     color_discrete_sequence=["#0ea5e9"],
                 )
                 fig_imp.update_layout(height=340, yaxis_title="")
                 st.plotly_chart(fig_imp, use_container_width=True)
 
 
-def render_tab4_streaming(reports: dict[str, Any]) -> None:
-    st.subheader("Real-Time Telemetry Monitoring & Anomaly Alerting (Structured Streaming)")
+def render_tab4_streaming(reports: dict[str, Any], t: Translator) -> None:
+    st.caption(t("此页读取轨迹回放结果。未运行生产端和流作业时，图表显示上次回放的记录。", "Charts show the latest replay. Without a producer and streaming job, these are historical results."))
+    st.subheader(
+        t(
+            "实时遥测与异常告警（结构化流处理）",
+            "Real-Time Telemetry Monitoring & Anomaly Alerting (Structured Streaming)",
+        )
+    )
 
     ctrl_l, ctrl_m, ctrl_r = st.columns([1, 1, 2])
     with ctrl_l:
-        if st.button("Refresh Live Stream Now", type="primary"):
+        if st.button(t("立即刷新", "Refresh Live Stream Now"), type="primary"):
             st.rerun()
     with ctrl_m:
-        auto_refresh = st.toggle("Auto-Refresh (2s)", value=False)
+        auto_refresh = st.toggle(t("每 2 秒自动刷新", "Auto-Refresh (2s)"), value=False, key="auto_refresh")
     with ctrl_r:
         st.caption(
-            "Reads live `data/gold/stream_alerts_live.jsonl` & `data/gold/stream_metrics/` when `job4_streaming_monitor.py` runs, "
-            "or displays the latest verified streaming snapshot."
+            t(
+                "运行 `job4_streaming_monitor.py` 时实时读取 `data/gold/stream_alerts_live.jsonl` 和 `data/gold/stream_metrics/`。其余时间显示最近一次已验证的快照。",
+                "Reads live `data/gold/stream_alerts_live.jsonl` & `data/gold/stream_metrics/` when `job4_streaming_monitor.py` runs, "
+                "or displays the latest verified streaming snapshot.",
+            )
         )
 
     alerts_df = load_stream_alerts(PATHS, max_rows=300)
     metrics_df = load_stream_metrics(PATHS)
     prog_df = reports["stream_progress"]
 
-    total_rows_streamed = int(prog_df["num_input_rows"].sum()) if not prog_df.empty and "num_input_rows" in prog_df.columns else 0
-    non_empty_prog = prog_df[prog_df["num_input_rows"] > 0] if not prog_df.empty and "num_input_rows" in prog_df.columns else pd.DataFrame()
+    total_rows_streamed = (
+        int(prog_df["num_input_rows"].sum()) if not prog_df.empty and "num_input_rows" in prog_df.columns else 0
+    )
+    non_empty_prog = (
+        prog_df[prog_df["num_input_rows"] > 0]
+        if not prog_df.empty and "num_input_rows" in prog_df.columns
+        else pd.DataFrame()
+    )
     avg_proc_rps = float(non_empty_prog["processed_rows_per_sec"].mean()) if not non_empty_prog.empty else 0.0
     avg_batch_ms = float(non_empty_prog["batch_duration_ms"].mean()) if not non_empty_prog.empty else 0.0
-    crit_cnt = int((alerts_df["alert_level"] == "CRITICAL").sum()) if not alerts_df.empty and "alert_level" in alerts_df.columns else 0
-    warn_cnt = int((alerts_df["alert_level"] == "WARNING").sum()) if not alerts_df.empty and "alert_level" in alerts_df.columns else 0
+    crit_cnt = (
+        int((alerts_df["alert_level"] == "CRITICAL").sum())
+        if not alerts_df.empty and "alert_level" in alerts_df.columns
+        else 0
+    )
+    warn_cnt = (
+        int((alerts_df["alert_level"] == "WARNING").sum())
+        if not alerts_df.empty and "alert_level" in alerts_df.columns
+        else 0
+    )
 
     k1, k2, k3, k4, k5 = st.columns(5)
-    k1.metric("Streamed Frames", f"{total_rows_streamed:,}")
-    k2.metric("CRITICAL Alerts", f"{crit_cnt}")
-    k3.metric("WARNING Alerts", f"{warn_cnt}")
-    k4.metric("Avg Processed Rate", f"{avg_proc_rps:,.0f} rows/s")
-    k5.metric("Avg Batch Latency", f"{avg_batch_ms:,.0f} ms")
+    k1.metric(t("流处理帧数", "Streamed Frames"), f"{total_rows_streamed:,}")
+    k2.metric(t("严重告警", "CRITICAL Alerts"), f"{crit_cnt}")
+    k3.metric(t("警告", "WARNING Alerts"), f"{warn_cnt}")
+    k4.metric(t("平均处理速率", "Avg Processed Rate"), f"{avg_proc_rps:,.0f}" + t(" 行/秒", " rows/s"))
+    k5.metric(t("平均批次延迟", "Avg Batch Latency"), f"{avg_batch_ms:,.0f} ms")
 
     c1, c2 = st.columns(2)
     with c1:
         if not metrics_df.empty:
             fig_jerk = px.line(
                 metrics_df,
+                labels=t.labels,
                 x="window_end",
                 y="max_jerk",
                 color="robot_id",
                 markers=True,
-                title="Sliding-Window Max Jerk by Robot (Threshold = 500)",
+                title=t(
+                    "各机器人滑动窗口最大加加速度（阈值 500）", "Sliding-Window Max Jerk by Robot (Threshold = 500)"
+                ),
             )
-            fig_jerk.add_hline(y=500.0, line_dash="dash", line_color="#dc2626", annotation_text="Jerk Alert (500)")
-            fig_jerk.update_layout(height=340, xaxis_title="Window End", yaxis_title="Max Jerk")
+            fig_jerk.add_hline(
+                y=500.0, line_dash="dash", line_color="#dc2626", annotation_text=t("告警阈值 (500)", "Jerk Alert (500)")
+            )
+            fig_jerk.update_layout(
+                height=340, xaxis_title=t("窗口结束时间", "Window End"), yaxis_title=t("最大加加速度", "Max Jerk")
+            )
             st.plotly_chart(fig_jerk, use_container_width=True)
         else:
-            st.info("No window metrics found yet.")
+            st.info(t("暂无窗口指标。", "No window metrics found yet."))
 
     with c2:
         if not non_empty_prog.empty:
@@ -711,7 +851,7 @@ def render_tab4_streaming(reports: dict[str, Any]) -> None:
                 go.Bar(
                     x=non_empty_prog["batch_id"],
                     y=non_empty_prog["processed_rows_per_sec"],
-                    name="Processed rows/s",
+                    name=t("处理速率 (行/s)", "Processed rows/s"),
                     marker_color="#2563eb",
                     opacity=0.75,
                 ),
@@ -722,25 +862,36 @@ def render_tab4_streaming(reports: dict[str, Any]) -> None:
                     x=non_empty_prog["batch_id"],
                     y=non_empty_prog["batch_duration_ms"],
                     mode="lines+markers",
-                    name="Batch Duration (ms)",
-                    line=dict(color="#dc2626", width=2.5),
+                    name=t("批次耗时 (ms)", "Batch Duration (ms)"),
+                    line={"color": "#dc2626", "width": 2.5},
                 ),
                 secondary_y=True,
             )
-            fig_prog.update_layout(title="Micro-Batch Throughput & Execution Latency", height=340, xaxis_title="Micro-Batch ID")
-            fig_prog.update_yaxes(title_text="Processed rows/s", secondary_y=False)
-            fig_prog.update_yaxes(title_text="Batch Latency (ms)", secondary_y=True)
+            fig_prog.update_layout(
+                title=t("微批次吞吐量与执行延迟", "Micro-Batch Throughput & Execution Latency"),
+                height=340,
+                xaxis_title=t("微批次编号", "Micro-Batch ID"),
+            )
+            fig_prog.update_yaxes(title_text=t("处理速率 (行/s)", "Processed rows/s"), secondary_y=False)
+            fig_prog.update_yaxes(title_text=t("批次延迟 (ms)", "Batch Latency (ms)"), secondary_y=True)
             st.plotly_chart(fig_prog, use_container_width=True)
 
-    st.markdown("#### Real-Time Anomaly Alert Feed")
+    st.markdown(t("#### 实时异常告警记录", "#### Real-Time Anomaly Alert Feed"))
     if not alerts_df.empty:
         f1, f2 = st.columns(2)
         with f1:
             robot_opts = ["ALL"] + sorted(alerts_df["robot_id"].dropna().unique().tolist())
-            robot_sel = st.selectbox("Filter Robot ID", robot_opts, key="alert_robot_filter")
+            robot_sel = st.selectbox(
+                t("筛选机器人编号", "Filter Robot ID"),
+                robot_opts,
+                format_func=lambda robot: t.label("ALL") if robot == "ALL" else robot,
+                key="alert_robot_filter",
+            )
         with f2:
             level_opts = ["ALL", "CRITICAL", "WARNING"]
-            level_sel = st.selectbox("Filter Alert Level", level_opts, key="alert_level_filter")
+            level_sel = st.selectbox(
+                t("筛选告警级别", "Filter Alert Level"), level_opts, format_func=t.label, key="alert_level_filter"
+            )
 
         view_alerts = alerts_df.copy()
         if robot_sel != "ALL":
@@ -759,98 +910,152 @@ def render_tab4_streaming(reports: dict[str, Any]) -> None:
             "mean_speed",
             "frame_count",
         ]
-        st.dataframe(view_alerts[[c for c in show_cols if c in view_alerts.columns]], use_container_width=True, hide_index=True)
+        st.dataframe(
+            t.table(view_alerts.filter(items=show_cols), "alert_level", "alert_reason"),
+            use_container_width=True,
+            hide_index=True,
+        )
     else:
-        st.info("No anomaly alerts recorded yet. Run `telemetry_producer.py` and `job4_streaming_monitor.py` to stream live events.")
+        st.info(
+            t(
+                "暂无异常告警。运行 `telemetry_producer.py` 和 `job4_streaming_monitor.py` 可接入实时事件。",
+                "No anomaly alerts recorded yet. Run `telemetry_producer.py` and `job4_streaming_monitor.py` to stream live events.",
+            )
+        )
 
     if auto_refresh:
         time.sleep(2.0)
         st.rerun()
 
 
-def render_tab5_benchmarks(reports: dict[str, Any]) -> None:
-    st.subheader("Spark System Performance Benchmarks (4 Experiments × 3 Repeats = 66 Trials)")
+def render_tab5_benchmarks(reports: dict[str, Any], t: Translator) -> None:
+    st.subheader(
+        t(
+            "Spark 系统性能基准（4 组实验，每种配置重复 3 次，共 66 次测试）",
+            "Spark System Performance Benchmarks (4 Experiments × 3 Repeats = 66 Trials)",
+        )
+    )
     b = reports["benchmarks"]
 
     # Exp 1: Storage Format & Compression
-    st.markdown("### Experiment 1 — Storage Format & Compression (1M Frames)")
+    st.markdown(
+        t("### 实验 1 · 存储格式与压缩（100 万帧）", "### Experiment 1 — Storage Format & Compression (1M Frames)")
+    )
     storage_df = b["storage"]
     if not storage_df.empty:
+        storage_df = t.categories(storage_df, "format")
         s1, s2 = st.columns(2)
         with s1:
             fig_sz = px.bar(
                 storage_df,
+                labels=t.labels,
                 x="format",
                 y="size_mib_mean",
                 error_y="size_mib_sd",
                 text_auto=".1f",
                 color="format",
-                title="Disk Footprint (MiB, lower is better)",
+                title=t("磁盘占用（MiB，越低越好）", "Disk Footprint (MiB, lower is better)"),
             )
-            fig_sz.update_layout(height=340, showlegend=False, xaxis_title="", yaxis_title="Size (MiB)")
+            fig_sz.update_layout(
+                height=340, showlegend=False, xaxis_title="", yaxis_title=t("大小 (MiB)", "Size (MiB)")
+            )
             st.plotly_chart(fig_sz, use_container_width=True)
         with s2:
             fig_qt = px.bar(
                 storage_df,
+                labels=t.labels,
                 x="format",
                 y="query_s_mean",
                 error_y="query_s_sd",
                 text_auto=".3f",
                 color="format",
-                title="Aggregation Query Latency (s, lower is better)",
+                title=t("聚合查询延迟（秒，越低越好）", "Aggregation Query Latency (s, lower is better)"),
             )
-            fig_qt.update_layout(height=340, showlegend=False, xaxis_title="", yaxis_title="Query Time (s)")
+            fig_qt.update_layout(
+                height=340, showlegend=False, xaxis_title="", yaxis_title=t("查询耗时 (秒)", "Query Time (s)")
+            )
             st.plotly_chart(fig_qt, use_container_width=True)
 
     # Exp 2: Partitioning & Predicate Pushdown
-    st.markdown("### Experiment 2 — Hive Partitioning vs Predicate Pushdown (1M Frames)")
+    st.markdown(
+        t(
+            "### 实验 2 · Hive 分区与谓词下推（100 万帧）",
+            "### Experiment 2 — Hive Partitioning vs Predicate Pushdown (1M Frames)",
+        )
+    )
     part_df = b["partitioning"]
     if not part_df.empty:
-        part_plot = part_df.copy()
-        part_plot["config"] = part_plot["layout"] + " | pushdown=" + part_plot["pushdown"].astype(str)
+        part_plot = t.categories(part_df, "layout")
+        part_plot["config"] = (
+            part_plot["layout"]
+            + " · "
+            + part_plot["pushdown"].map(
+                {
+                    True: t("启用下推", "Pushdown on"),
+                    False: t("关闭下推", "Pushdown off"),
+                }
+            )
+        )
         p1, p2 = st.columns(2)
         with p1:
             fig_pf = px.bar(
                 part_plot,
+                labels=t.labels,
                 x="config",
                 y="scan_files_mean",
                 text_auto=".0f",
                 color="layout",
-                title="Scanned Parquet Files (16 -> 1 via Hive Pruning)",
+                title=t(
+                    "扫描的 Parquet 文件数（Hive 分区裁剪后从 16 个降至 1 个）",
+                    "Scanned Parquet Files (16 -> 1 via Hive Pruning)",
+                ),
             )
-            fig_pf.update_layout(height=330, xaxis_title="", yaxis_title="Files Scanned")
+            fig_pf.update_layout(height=330, xaxis_title="", yaxis_title=t("扫描文件数", "Files Scanned"))
             st.plotly_chart(fig_pf, use_container_width=True)
         with p2:
             fig_pq = px.bar(
                 part_plot,
+                labels=t.labels,
                 x="config",
                 y="query_s_mean",
                 error_y="query_s_sd",
                 text_auto=".3f",
                 color="layout",
-                title="End-to-End Query Latency Including File Discovery (s)",
+                title=t(
+                    "端到端查询延迟（含文件发现，单位为秒）", "End-to-End Query Latency Including File Discovery (s)"
+                ),
             )
-            fig_pq.update_layout(height=330, xaxis_title="", yaxis_title="Latency (s)")
+            fig_pq.update_layout(height=330, xaxis_title="", yaxis_title=t("延迟 (秒)", "Latency (s)"))
             st.plotly_chart(fig_pq, use_container_width=True)
         st.caption(
-            "Key engineering finding: Hive partitioning cuts scanned files from 16 -> 1 (424 KiB vs 145 MiB), "
-            "but fine-grained high-cardinality task directories add file-listing overhead (12.90s vs 0.448s on flat Parquet with Parquet statistics pushdown)."
+            t(
+                "Hive 分区将扫描文件数从 16 个降至 1 个，扫描量从 145 MiB 降至 424 KiB。"
+                "但按任务细分会产生大量目录，列举文件的额外开销使查询耗时达到 12.90 秒。未分区的 Parquet 使用统计信息下推时耗时 0.448 秒。",
+                "Key engineering finding: Hive partitioning cuts scanned files from 16 -> 1 (424 KiB vs 145 MiB), "
+                "but fine-grained high-cardinality task directories add file-listing overhead (12.90s vs 0.448s on flat Parquet with Parquet statistics pushdown).",
+            )
         )
 
     # Exp 3: Cache, Shuffle Partitions, and ETL Scaling
-    st.markdown("### Experiment 3 — Caching, Shuffle Parallelism & 100k–3M Scaling")
+    st.markdown(
+        t(
+            "### 实验 3 · 缓存、Shuffle 并行度与规模扩展（10 万至 300 万帧）",
+            "### Experiment 3 — Caching, Shuffle Parallelism & 100k–3M Scaling",
+        )
+    )
     c_col, sh_col, sc_col = st.columns(3)
     with c_col:
         cache_df = b["cache"]
         if not cache_df.empty:
             fig_c = px.bar(
-                cache_df,
-                x="mode",
-                y=["query_total_s_mean", "fill_s_mean"],
+                t.categories(cache_df, "mode").rename(columns=t.label),
+                labels=t.labels,
+                x=t.label("mode"),
+                y=[t.label(col) for col in ["query_total_s_mean", "fill_s_mean"]],
                 barmode="stack",
-                title="Cached vs Uncached (3 Queries)",
+                title=t("缓存效果对比（3 次查询）", "Cached vs Uncached (3 Queries)"),
             )
-            fig_c.update_layout(height=340, xaxis_title="", yaxis_title="Elapsed (s)")
+            fig_c.update_layout(height=340, xaxis_title="", yaxis_title=t("耗时 (秒)", "Elapsed (s)"))
             st.plotly_chart(fig_c, use_container_width=True)
 
     with sh_col:
@@ -858,13 +1063,16 @@ def render_tab5_benchmarks(reports: dict[str, Any]) -> None:
         if not shuf_df.empty:
             fig_sh = px.line(
                 shuf_df.sort_values("partitions"),
+                labels=t.labels,
                 x="partitions",
                 y="elapsed_s_mean",
                 error_y="elapsed_s_sd",
                 markers=True,
-                title="Shuffle Partitions Tuning (Optimal = 4)",
+                title=t("Shuffle 分区数调优（最优值为 4）", "Shuffle Partitions Tuning (Optimal = 4)"),
             )
-            fig_sh.update_layout(height=340, xaxis_title="spark.sql.shuffle.partitions", yaxis_title="Elapsed (s)")
+            fig_sh.update_layout(
+                height=340, xaxis_title="spark.sql.shuffle.partitions", yaxis_title=t("耗时 (秒)", "Elapsed (s)")
+            )
             st.plotly_chart(fig_sh, use_container_width=True)
 
     with sc_col:
@@ -876,7 +1084,7 @@ def render_tab5_benchmarks(reports: dict[str, Any]) -> None:
                 go.Bar(
                     x=scale_df["frames"] / 1e6,
                     y=scale_df["elapsed_s_mean"],
-                    name="ETL Time (s)",
+                    name=t("ETL 耗时 (秒)", "ETL Time (s)"),
                     marker_color="#2563eb",
                     opacity=0.7,
                 ),
@@ -887,57 +1095,77 @@ def render_tab5_benchmarks(reports: dict[str, Any]) -> None:
                     x=scale_df["frames"] / 1e6,
                     y=scale_df["frames_per_s_mean"],
                     mode="lines+markers",
-                    name="Throughput (frames/s)",
-                    line=dict(color="#16a34a", width=2.5),
+                    name=t("吞吐量 (帧/秒)", "Throughput (frames/s)"),
+                    line={"color": "#16a34a", "width": 2.5},
                 ),
                 secondary_y=True,
             )
-            fig_sc.update_layout(title="ETL Data Scaling (0.1M -> 3.0M Frames)", height=340, xaxis_title="Frames (Millions)")
-            fig_sc.update_yaxes(title_text="Elapsed (s)", secondary_y=False)
-            fig_sc.update_yaxes(title_text="Throughput (frames/s)", secondary_y=True)
+            fig_sc.update_layout(
+                title=t("ETL 规模扩展（10 万至 300 万帧）", "ETL Data Scaling (0.1M -> 3.0M Frames)"),
+                height=340,
+                xaxis_title=t("帧数（百万）", "Frames (Millions)"),
+            )
+            fig_sc.update_yaxes(title_text=t("耗时 (秒)", "Elapsed (s)"), secondary_y=False)
+            fig_sc.update_yaxes(title_text=t("吞吐量 (帧/秒)", "Throughput (frames/s)"), secondary_y=True)
             st.plotly_chart(fig_sc, use_container_width=True)
 
     # Exp 4: Structured Streaming Latency
-    st.markdown("### Experiment 4 — Structured Streaming Rate vs Latency (500 / 2,000 / 5,000 rows/s)")
+    st.markdown(
+        t(
+            "### 实验 4 · 结构化流处理速率与延迟（500 / 2,000 / 5,000 行/秒）",
+            "### Experiment 4 — Structured Streaming Rate vs Latency (500 / 2,000 / 5,000 rows/s)",
+        )
+    )
     st_df = b["streaming"]
     if not st_df.empty:
         st_df = st_df.sort_values("target_rows_per_s")
         e1, e2 = st.columns(2)
         with e1:
             fig_sr = px.bar(
-                st_df,
-                x=st_df["target_rows_per_s"].astype(str),
-                y=["producer_rows_per_s_mean", "spark_processed_rows_per_s_mean"],
+                st_df.astype({"target_rows_per_s": str}).rename(columns=t.label),
+                labels=t.labels,
+                x=t.label("target_rows_per_s"),
+                y=[t.label(col) for col in ["producer_rows_per_s_mean", "spark_processed_rows_per_s_mean"]],
                 barmode="group",
-                title="Target vs Actual Processed Rate (rows/s)",
+                title=t("目标速率与实际处理速率（行/秒）", "Target vs Actual Processed Rate (rows/s)"),
             )
-            fig_sr.update_layout(height=330, xaxis_title="Target Rate (rows/s)", yaxis_title="Rows / s")
+            fig_sr.update_layout(
+                height=330,
+                xaxis_title=t("目标速率 (行/秒)", "Target Rate (rows/s)"),
+                yaxis_title=t("行/秒", "Rows / s"),
+            )
             st.plotly_chart(fig_sr, use_container_width=True)
         with e2:
             fig_sl = px.line(
-                st_df,
-                x="target_rows_per_s",
-                y=["spark_batch_duration_ms_mean", "delivery_to_completion_ms_mean"],
+                st_df.rename(columns=t.label),
+                labels=t.labels,
+                x=t.label("target_rows_per_s"),
+                y=[t.label(col) for col in ["spark_batch_duration_ms_mean", "delivery_to_completion_ms_mean"]],
                 markers=True,
-                title="Micro-Batch & End-to-End Delivery Latency (ms)",
+                title=t("微批次与端到端传输延迟 (ms)", "Micro-Batch & End-to-End Delivery Latency (ms)"),
             )
-            fig_sl.update_layout(height=330, xaxis_title="Target Rate (rows/s)", yaxis_title="Latency (ms)")
+            fig_sl.update_layout(
+                height=330,
+                xaxis_title=t("目标速率 (行/秒)", "Target Rate (rows/s)"),
+                yaxis_title=t("延迟 (ms)", "Latency (ms)"),
+            )
             st.plotly_chart(fig_sl, use_container_width=True)
 
     # Spark Web UI Screenshots Gallery
     ui_shots = list_spark_ui_screenshots(PATHS)
     if ui_shots:
-        st.markdown("### Captured Live Spark Web UI Evidence")
+        st.markdown(t("### Spark Web UI 运行截图", "### Captured Live Spark Web UI Evidence"))
+        if t.zh:
+            st.caption("以下为 Spark 运行时的原始英文截图。")
         cols = st.columns(2)
         for idx, (label, img_path) in enumerate(ui_shots):
-            with cols[idx % 2]:
-                with st.expander(label, expanded=(idx < 2)):
-                    st.image(str(img_path), use_container_width=True)
+            with cols[idx % 2], st.expander(t.label(label), expanded=(idx < 2)):
+                st.image(str(img_path), use_container_width=True)
 
 
 def main() -> None:
     st.set_page_config(
-        page_title="LeRobot-Spark-Curator Dashboard",
+        page_title="LeRobot-Spark-Curator",
         page_icon="🤖",
         layout="wide",
         initial_sidebar_state="expanded",
@@ -947,46 +1175,104 @@ def main() -> None:
     catalog_df = _cached_episode_catalog()
 
     with st.sidebar:
+        language = st.radio(
+            "语言 / Language", ["中文", "English"], horizontal=True, key="language", on_change=_on_language_change
+        )
+        t = Translator(zh=language == "中文")
         st.title("LeRobot-Spark-Curator")
-        st.caption("Embodied AI Trajectory Curation, MLlib Analytics & Streaming Telemetry on Apache Spark 3.5")
-        st.markdown(f"**Data Source Mode:** `{PATHS.data_mode_label()}`")
+        st.caption(
+            t(
+                "基于 Apache Spark 3.5 的具身智能轨迹清洗、MLlib 分析与实时遥测",
+                "Embodied AI Trajectory Curation, MLlib Analytics & Streaming Telemetry on Apache Spark 3.5",
+            )
+        )
+        st.markdown(t("**数据来源**　", "**Data Source Mode:** ") + f"`{t.label(PATHS.data_mode_label())}`")
         st.divider()
 
         all_ds = sorted(catalog_df["dataset_name"].unique().tolist()) if not catalog_df.empty else []
-        selected_ds = st.multiselect("Overview Dataset Filter", all_ds, default=all_ds)
+        selected_ds = st.multiselect(
+            t("概览数据集筛选", "Overview Dataset Filter"),
+            all_ds,
+            default=all_ds,
+            key="overview_datasets",
+            placeholder=t("全部数据集", "All datasets"),
+        )
 
         st.divider()
         st.markdown(
-            "**Pipeline Coverage**\n"
-            "- **Bronze -> Silver:** 5,517,057 frames\n"
-            "- **Gold Scoring:** 21,679 episodes\n"
-            "- **MLlib:** K-Means (K=5) + LR/RF\n"
-            "- **Streaming:** 2s/1s sliding window\n"
-            "- **Benchmarks:** 4 groups (66 trials)"
+            t(
+                "**数据处理概况**\n"
+                "- **青铜层 → 白银层**　5,517,057 帧\n"
+                "- **已评分轨迹**　21,679 条轨迹\n"
+                "- **MLlib**　K-Means（K=5）、逻辑回归和随机森林\n"
+                "- **流处理**　窗口 2 秒，每秒滑动一次\n"
+                "- **性能基准**　4 组实验，共 66 次测试",
+                "**Pipeline Coverage**\n"
+                "- **Bronze -> Silver:** 5,517,057 frames\n"
+                "- **Scored episodes:** 21,679 episodes\n"
+                "- **MLlib:** K-Means (K=5) + LR/RF\n"
+                "- **Streaming:** 2s/1s sliding window\n"
+                "- **Benchmarks:** 4 groups (66 trials)",
+            )
         )
 
-    st.title("LeRobot-Spark-Curator — Big Data Trajectory Governance Platform")
-
-    tab1, tab2, tab3, tab4, tab5 = st.tabs(
-        [
-            "1. Data Panorama",
-            "2. 3D Trajectory Comparison",
-            "3. MLlib & Workspace Insights",
-            "4. Real-Time Telemetry Alerts",
-            "5. Spark Benchmarks & UI",
-        ]
+    st.title(
+        t(
+            "LeRobot-Spark-Curator · 机器人轨迹大数据治理平台",
+            "LeRobot-Spark-Curator — Big Data Trajectory Governance Platform",
+        )
     )
 
+    titles = [
+        t("1. 数据概览", "1. Data Panorama"),
+        t("2. 三维轨迹对比", "2. 3D Trajectory Comparison"),
+        t("3. MLlib 与工作空间分析", "3. MLlib & Workspace Insights"),
+        t("4. 实时监测与告警", "4. Real-Time Telemetry Alerts"),
+        t("5. Spark 性能与界面", "5. Spark Benchmarks & UI"),
+    ]
+    tab1, tab2, tab3, tab4, tab5 = _translated_tabs(titles)
+
     with tab1:
-        render_tab1_overview(reports, catalog_df, selected_ds)
+        render_tab1_overview(reports, catalog_df, selected_ds, t)
     with tab2:
-        render_tab2_3d_comparison(catalog_df)
+        render_tab2_3d_comparison(catalog_df, t)
     with tab3:
-        render_tab3_mllib(reports, catalog_df)
+        render_tab3_mllib(reports, catalog_df, t)
     with tab4:
-        render_tab4_streaming(reports)
+        render_tab4_streaming(reports, t)
     with tab5:
-        render_tab5_benchmarks(reports)
+        render_tab5_benchmarks(reports, t)
+
+
+def _on_language_change() -> None:
+    # Changing tab labels creates a new widget. Set its default only on a
+    # language change, so normal clicks do not change the widget identity.
+    st.session_state["tab_default_index"] = st.session_state.get("active_tab_index", 0)
+
+    # The browser stores the formatted selection as text. Resend the underlying
+    # values so Streamlit serializes them with the new language's format_func.
+    for key in (
+        "trajectory_color",
+        "gold_ep_select",
+        "low_ep_select",
+        "pca_color_by",
+        "kinematic_feature",
+        "classification_task",
+        "alert_robot_filter",
+        "alert_level_filter",
+    ):
+        if key in st.session_state:
+            st.session_state[key] = st.session_state[key]
+
+
+def _translated_tabs(titles: list[str]):
+    # Older Streamlit versions support only client-side tab selection.
+    if "on_change" not in signature(st.tabs).parameters:
+        return st.tabs(titles)
+    default = titles[st.session_state.get("tab_default_index", 0)]
+    tabs = st.tabs(titles, key="dashboard_tab", default=default, on_change="rerun")
+    st.session_state["active_tab_index"] = titles.index(st.session_state["dashboard_tab"])
+    return tabs
 
 
 if __name__ == "__main__":
