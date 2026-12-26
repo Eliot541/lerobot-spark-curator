@@ -115,10 +115,68 @@
 
 ---
 
-## 三、复现命令与测试核验
+## 三、方向 3：VLA 新数据集（`libero_plus`）即插即用扩展与 Sim-vs-Real 物理对比
+
+### 3.1 零核心代码改动接入 224 万帧 VLA 基准数据集
+
+为验证本平台 Bronze → Silver → Gold 契约的声明式扩展能力，仅在 `config/datasets.yaml` 中新增 20 行 `libero_plus`（`lerobot/libero_plus`，Franka Panda 20 Hz）字段映射，**未改动任何一行核心 ETL 或评分代码**，直接复用生产级 `inspect_schema`、`job1_etl_clean` 与 `job2_quality_scoring` 完成全量接入：
+
+- **Schema 校验**：`VALID`（2 个无视频 Parquet 分片，101.64 MiB，40 个操作任务，0 字段缺失或越界）。
+- **端到端清洗**：`2,238,036` 帧 / `14,347` 条轨迹在 **123.18 s** 内完成清洗与运动学计算（**18,169 帧/秒**，0 损坏帧、0 重复帧、0 时序断裂）。
+- **平台总规模跃升**：全平台由原先 6 个数据集（`5,517,057` 帧 / `21,679` 条轨迹）平滑扩展至 **7 个数据集、`7,755,093` 帧（+40.6%）、`36,026` 条轨迹（+66.2%）**。
+- **质量分层**：`libero_plus` 取得 **99.93% Gold**（均值 `89.06` 分，居 7 个数据集首位）、`0.07% Silver`、`0.0% Reject`。
+
+### 3.2 真机遥操作（DROID）vs. VLA 仿真基准（LIBERO-Plus）物理分布鸿沟
+
+采用量纲自适应的夹爪切换阈值（各数据集 `P99-P01` 夹爪跨度的 5%，公平对齐 DROID `[0, 1]` 归一化夹爪与 LIBERO `[0, 0.039m]` 米制指宽），在全量 `14,347` 条 LIBERO-Plus 与 `15,741` 条 DROID 轨迹上定量揭示 Sim-to-Real 物理分布差异：
+
+| 物理 / 运动学指标 | LIBERO-Plus（VLA 基准，14,347 条） | DROID（真机遥操作，15,741 条） | 物理对比解读 |
+| --- | ---: | ---: | --- |
+| 平均静止发呆率（`mean_idle_pct`） | **`0.20%`** | **`6.64%`** | 真机人类遥操作的犹豫停滞高达仿真基准的 **33.2 倍** |
+| 平均轨迹帧长（`mean_ep_len`） | `156.0` 帧 | `287.0` 帧 | VLA 基准任务更紧凑（缩短 45.6%） |
+| 平均路径直率（`straightness_ratio`） | **`0.3220`** | `0.2754` | VLA 轨迹更干脆高效（高 **+16.9%**，总路径少 30.1%） |
+| 平均夹爪切换次数（`gripper_toggles`） | **`13.10` 次** | **`28.34` 次** | 真机存在 **2.16 倍**的反复试探与重抓抖动 |
+| 平均末端速度 / 中位 P95 Jerk | `2.19 m/s` / `927.9` | `0.62 m/s` / `163.5` | 20 Hz 仿真控制器响应更高频干脆 |
+
+- 产物：[vla_quality_comparison.csv](vla_quality_comparison.csv) · [vla_sim_vs_real_kinematics.csv](vla_sim_vs_real_kinematics.csv) · [vla_libero_plus_report.json](vla_libero_plus_report.json) · [报告图](../figures/stage5_extensions/stage5_vla_libero_comparison.png)
+
+---
+
+## 四、方向 4：Structured Streaming 极限饱和拐点与乱序 Watermark 实测
+
+### 4.1 高负载吞吐天花板与延迟饱和拐点（5,000 → 150,000 行/秒，3 次重复）
+
+针对阶段 4 报告中“500–5,000 行/秒尚未触及单机延迟拐点”的未决问题，使用预序列化极速 JSON 回放器在 `5k / 25k / 75k / 150k 行/秒` 四档下连续发布 20 个微批文件（最高单次 150 万帧），精准测出 4 vCPU 云主机的流式处理饱和拐点：
+
+| 目标速率（行/秒） | 实发速率均值（行/秒） | Spark 有效处理吞吐（行/秒） | 微批均值（ms） | 交付至完成均值（ms） | 最大单文件延迟（ms） | 峰值积压文件数 | 停发后清空（s） |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 5,000 | 5,000 | `4,491 ± 145` | `1,119` | **`1,670 ± 167`** | `2,124` | `2.67` | **`2.04`** |
+| 25,000 | 24,986 | `22,437 ± 587` | `1,292` | **`1,935 ± 195`** | `2,556` | `3.00` | **`1.90`** |
+| **75,000（拐点）** | 75,188 | **`51,613 ± 16,530`** | **`2,508`** | **`5,883 ± 4,311`**（跃升 **3.0×**） | `7,957` | **`7.67`** | **`6.92`**（跃升 **3.6×**） |
+| **150,000（饱和）** | 149,307 | **`79,803 ± 20,163`**（4 核天花板） | **`2,945`** | **`6,939 ± 1,689`**（**4.2×**） | **`12,083`** | **`9.00`** | **`10.83`**（**5.3×**） |
+
+**系统结论**：在 `≤ 25,000 行/秒` 区间，Spark 保持近似线性消费与 `< 2s` 稳定端到端延迟；进入 `75,000 行/秒` 后明显越过饱和拐点，延迟跳升 **3.0×**、积压飙升至 7.7 个文件；在 `150,000 行/秒` 极限负载下触及单机 ~80k 行/秒处理天花板，但全部 150 万帧仍以 **100% 精确对齐、零丢数**完成清空。
+
+### 4.2 乱序事件 Event-Time + Watermark 语义与状态内存权衡（`2s / 5s / 10s`）
+
+在生产级 `build_monitoring_query_df`（2 秒窗口、1 秒滑动）上同步注入精确已知数量的准时事件（`0s` 延迟，1,000 条）、中度迟到事件（`5.2s` 延迟，500 条）与严重迟到事件（`9.5s` 延迟，500 条），实测三档 Watermark 的精确截断语义与 Spark State Store 峰值内存占用：
+
+| Watermark 延迟 | 准时事件 (`0s`) 接收率 | 中度迟到 (`5.2s`) 接收率 | 严重迟到 (`9.5s`) 接收率 | Spark 水位线丢弃窗口数 | State Store 峰值状态行（内存开销） |
+| :---: | ---: | ---: | ---: | ---: | ---: |
+| **`2 seconds`** | **100.0%** | **0.0%**（全丢弃） | **0.0%**（全丢弃） | 20 | **6**（1.00×） |
+| **`5 seconds`（生产默认）** | **100.0%** | **100.0%**（全补算） | **0.0%**（全丢弃） | 10 | **10**（1.67×） |
+| **`10 seconds`** | **100.0%** | **100.0%**（全补算） | **100.0%**（全补算） | 0 | **22**（**3.67×**） |
+
+**工程结论**：三档 Watermark 呈现出完美的阶梯式截断语义，同时直观揭示了流式系统的核心权衡——将 Watermark 从 `2s` 放宽至 `10s` 虽然实现 100% 迟到数据召回，但会使 State Store 状态行数膨胀 **3.67 倍**；生产默认的 `5s` Watermark 在覆盖中度网络抖动（`5.2s`）与控制状态内存（仅 1.67×）之间取得了最佳平衡。
+
+- 产物：[streaming_saturation_summary.csv](streaming_saturation_summary.csv) · [streaming_watermark_verification.csv](streaming_watermark_verification.csv) · [报告图](../figures/stage5_extensions/stage5_streaming_saturation_watermark.png)
+
+---
+
+## 五、复现命令与测试核验
 
 ```bash
-# 1. 运行全套单元测试（12 项原测试 + 4 项阶段 5 新测试 = 16 passed）
+# 1. 运行全套单元测试（12 项原测试 + 7 项阶段 5 新测试 = 19 passed）
 pytest -q
 
 # 2. 复现方向 1：分区优化闭环 + UDF 与 AQE 基准
@@ -128,6 +186,10 @@ python -m src.benchmarks.bench_udf_and_aqe --mode all --silver-dir <SILVER_DIR> 
 # 3. 复现方向 2：跨量纲消融、16 维 GBT+CV 与权重敏感性分析
 python -m src.spark_jobs.job5_mllib_advanced --episode-catalog /srv/lerobot/v1/dashboard_cache/episode_catalog.parquet --silver-dir <SILVER_DIR> --output-dir outputs/stage5_extensions
 
-# 4. 重新渲染 4 张 300 DPI PNG 与矢量 PDF 图表
+# 4. 复现方向 3 & 4：VLA libero_plus 接入与流式饱和拐点/Watermark 验证
+python -m src.spark_jobs.job6_vla_extension --raw-dir /srv/lerobot/v1/raw --output-dir outputs/stage5_extensions
+python -m src.benchmarks.bench_streaming_stress_watermark --mode all --silver-dir <SILVER_DIR> --output-dir outputs/stage5_extensions
+
+# 5. 重新渲染全部 6 张 300 DPI PNG 与矢量 PDF 图表
 python -m src.benchmarks.plot_stage5_extensions --input-dir outputs/stage5_extensions --figure-dir outputs/figures/stage5_extensions
 ```

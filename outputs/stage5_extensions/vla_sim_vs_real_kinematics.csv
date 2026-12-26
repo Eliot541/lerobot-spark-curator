@@ -1,0 +1,3 @@
+episodes,mean_ep_len,median_ep_len,mean_speed,median_p95_jerk,mean_idle_pct,mean_spike_pct,mean_path_length_m,mean_net_disp_m,mean_straightness,mean_z_span_m,mean_gripper_toggles,dataset_name,gripper_span_p99_p01,gripper_toggle_eps
+14347,156.0,138,2.1874,927.87,0.2,1.08,1.1423,0.3281,0.322,0.2523,13.1,libero_plus,0.0386,0.00193
+15741,287.0,219,0.6158,163.48,6.64,0.88,1.6353,0.3093,0.2754,0.3365,28.34,droid_1_0_1,0.99119,0.04956

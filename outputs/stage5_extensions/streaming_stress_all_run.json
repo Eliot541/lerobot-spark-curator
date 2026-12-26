@@ -1,0 +1,35 @@
+{
+  "application_id": "local-1798266819921",
+  "spark_version": "3.5.10",
+  "platform": "Linux-6.8.0-1077-gcp-x86_64-with-glibc2.35",
+  "options": {
+    "output_dir": "outputs/stage5_extensions",
+    "work_dir": "<work_dir>",
+    "silver_dir": "data/silver",
+    "repeats": 3,
+    "seed": 42,
+    "master": "local[4]",
+    "driver_memory": "6g",
+    "shuffle_partitions": 4,
+    "ui_port": 4041,
+    "mode": "all",
+    "rates": [
+      5000,
+      25000,
+      75000,
+      150000
+    ],
+    "watermarks": [
+      2,
+      5,
+      10
+    ],
+    "wm_events_per_batch": 100,
+    "file_interval_ms": 500,
+    "files": 20,
+    "drain_timeout": 180,
+    "max_files_per_trigger": 4,
+    "thresholds_config": "config/thresholds.yaml"
+  },
+  "adaptive_execution": false
+}

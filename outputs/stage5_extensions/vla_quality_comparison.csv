@@ -1,0 +1,8 @@
+dataset_name,domain,total_episodes,total_frames,gold_episode_pct,silver_episode_pct,reject_episode_pct,mean_quality_score,mean_s_smooth,mean_s_active,mean_s_integrity,mean_s_duration,mean_idle_ratio,mean_spike_ratio
+austin_sirius_dataset,Real-Robot Teleop,559,279939,100.0,0.0,0.0,88.32,67.12,99.78,100.0,99.28,0.0022,0.011
+berkeley_autolab_ur5,Real-Robot Teleop,1000,97939,31.9,68.1,0.0,82.1,69.93,75.58,100.0,99.66,0.2442,0.011
+droid_1_0_1,Real-Robot Teleop,15741,4517497,97.27,2.4,0.33,88.97,74.82,93.36,99.79,98.76,0.0664,0.0088
+pusht,2D Sim,206,25650,96.6,3.4,0.0,87.98,68.64,96.94,100.0,99.15,0.0306,0.0113
+stanford_hydra_dataset,Real-Robot Teleop,570,358234,100.0,0.0,0.0,87.59,64.81,99.97,100.0,99.46,0.0003,0.011
+taco_play,Real-Robot Teleop,3603,237798,90.48,9.52,0.0,89.03,74.17,93.57,100.0,100.0,0.0643,0.0094
+libero_plus,VLA Benchmark (New),14347,2238036,99.93,0.07,0.0,89.06,69.08,99.8,100.0,99.64,0.002,0.0108

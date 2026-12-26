@@ -277,6 +277,144 @@ def plot_weight_sensitivity(root: Path, out: Path) -> None:
     _save(fig, out, "stage5_weight_sensitivity", "Explainable Quality Score Sensitivity & Calibration on DROID Ground Truth")
 
 
+def plot_vla_libero_comparison(root: Path, out: Path) -> None:
+    q_rows = _read_csv(root / "vla_quality_comparison.csv")
+    kin_rows = _read_csv(root / "vla_sim_vs_real_kinematics.csv")
+
+    fig, axes = plt.subplots(1, 3, figsize=(15.0, 4.6), layout="constrained")
+
+    # Panel 1: Gold Episode % across all 7 datasets (6 baseline + new libero_plus)
+    short_names = {
+        "austin_sirius_dataset": "Austin\nSirius",
+        "berkeley_autolab_ur5": "Berkeley\nUR5",
+        "droid_1_0_1": "DROID\n(Real)",
+        "pusht": "PushT\n(2D)",
+        "stanford_hydra_dataset": "Stanford\nHydra",
+        "taco_play": "Taco\nPlay",
+        "libero_plus": "LIBERO-Plus\n(VLA New)",
+    }
+    q_sorted = sorted(q_rows, key=lambda r: (r["dataset_name"] == "libero_plus", float(r["gold_episode_pct"])))
+    labels = [short_names.get(r["dataset_name"], r["dataset_name"]) for r in q_sorted]
+    gold_vals = [float(r["gold_episode_pct"]) for r in q_sorted]
+    b_colors = [COLORS[2] if r["dataset_name"] == "libero_plus" else COLORS[5] for r in q_sorted]
+    bars = axes[0].bar(labels, gold_vals, color=b_colors)
+    axes[0].set_ylim(0, 118)
+    axes[0].set_ylabel("Gold Episode Rate (%)")
+    axes[0].set_title("7-Dataset Quality Tier (Plug-and-Play)")
+    axes[0].grid(axis="y", alpha=0.25)
+    axes[0].set_axisbelow(True)
+    axes[0].tick_params(axis="x", labelsize=7.5)
+    for bar, val in zip(bars, gold_vals):
+        axes[0].text(bar.get_x() + bar.get_width() / 2, val + 2.0, f"{val:.1f}%", ha="center", va="bottom", fontsize=7.5, fontweight="bold")
+
+    # Panel 2: 4 Sub-Scores Comparison (Real-Robot DROID vs VLA LIBERO-Plus)
+    by_ds = {r["dataset_name"]: r for r in q_rows}
+    if "droid_1_0_1" in by_ds and "libero_plus" in by_ds:
+        dims = [("mean_s_smooth", "Smooth"), ("mean_s_active", "Active"), ("mean_s_integrity", "Integrity"), ("mean_s_duration", "Duration"), ("mean_quality_score", "Overall")]
+        x = np.arange(len(dims))
+        w = 0.34
+        d_vals = [float(by_ds["droid_1_0_1"][k]) for k, _ in dims]
+        l_vals = [float(by_ds["libero_plus"][k]) for k, _ in dims]
+        axes[1].bar(x - w / 2, d_vals, width=w, label="DROID (Real Teleop)", color=COLORS[0])
+        axes[1].bar(x + w / 2, l_vals, width=w, label="LIBERO-Plus (VLA)", color=COLORS[2])
+        axes[1].set_xticks(x, [lbl for _, lbl in dims], fontsize=8)
+        axes[1].set_ylim(0, 118)
+        axes[1].set_ylabel("Mean Score (0-100)")
+        axes[1].set_title("Sub-Score Profile: DROID vs LIBERO-Plus")
+        axes[1].grid(axis="y", alpha=0.25)
+        axes[1].set_axisbelow(True)
+        axes[1].legend(frameon=False, fontsize=8, loc="upper center", ncol=2)
+
+    # Panel 3: Sim-vs-Real Physical Kinematic Ratios (LIBERO-Plus vs DROID)
+    kin_map = {r["dataset_name"]: r for r in kin_rows}
+    if "droid_1_0_1" in kin_map and "libero_plus" in kin_map:
+        d_k = kin_map["droid_1_0_1"]
+        l_k = kin_map["libero_plus"]
+        metrics = [
+            ("mean_idle_pct", "Idle Ratio\n(%)"),
+            ("mean_spike_pct", "Spike Ratio\n(%)"),
+            ("mean_straightness", "Straightness\n(×10)"),
+            ("mean_gripper_toggles", "Gripper\nToggles"),
+            ("mean_speed", "Mean Speed\n(m/s)"),
+        ]
+        scales = [1.0, 1.0, 10.0, 1.0, 1.0]
+        x3 = np.arange(len(metrics))
+        w3 = 0.34
+        dv = [float(d_k[k]) * sc for (k, _), sc in zip(metrics, scales)]
+        lv = [float(l_k[k]) * sc for (k, _), sc in zip(metrics, scales)]
+        axes[2].bar(x3 - w3 / 2, dv, width=w3, label="DROID (Real)", color=COLORS[0])
+        axes[2].bar(x3 + w3 / 2, lv, width=w3, label="LIBERO-Plus (VLA)", color=COLORS[2])
+        axes[2].set_xticks(x3, [lbl for _, lbl in metrics], fontsize=7.5)
+        axes[2].set_ylim(0, max(max(dv), max(lv)) * 1.24)
+        axes[2].set_ylabel("Metric Value")
+        axes[2].set_title("Sim-vs-Real Physical Gap")
+        axes[2].grid(axis="y", alpha=0.25)
+        axes[2].set_axisbelow(True)
+        axes[2].legend(frameon=False, fontsize=8, loc="upper right")
+
+    _save(fig, out, "stage5_vla_libero_comparison", "VLA Plug-and-Play Onboarding (LIBERO-Plus: 2.24M Frames, 14,347 Episodes) & Sim-vs-Real Audit")
+
+
+def plot_streaming_saturation_watermark(root: Path, out: Path) -> None:
+    sat_rows = sorted(_read_csv(root / "streaming_saturation_summary.csv"), key=lambda r: int(r["target_rows_per_s"]))
+    wm_rows = sorted(_read_csv(root / "streaming_watermark_verification.csv"), key=lambda r: int(r["watermark_delay_s"]))
+
+    fig, axes = plt.subplots(1, 3, figsize=(15.0, 4.6), layout="constrained")
+
+    # Panel 1: Offered Rate vs Spark Active Processing Throughput (Saturation Ceiling)
+    rates_k = [int(r["target_rows_per_s"]) / 1000.0 for r in sat_rows]
+    prod_k = [float(r["producer_rows_per_s_mean"]) / 1000.0 for r in sat_rows]
+    proc_k = [float(r["spark_processed_rows_per_s_mean"]) / 1000.0 for r in sat_rows]
+    proc_sd_k = [float(r["spark_processed_rows_per_s_sd"]) / 1000.0 for r in sat_rows]
+    axes[0].plot(rates_k, prod_k, marker="s", linestyle="--", linewidth=1.8, color=COLORS[5], label="Producer Offered Rate")
+    axes[0].errorbar(rates_k, proc_k, yerr=proc_sd_k, marker="o", linewidth=2.2, capsize=3, color=COLORS[0], label="Spark Active Processing")
+    axes[0].set_xlabel("Target Rate (k rows / s)")
+    axes[0].set_ylabel("Throughput (k rows / s)")
+    axes[0].set_title("Streaming Throughput Ceiling")
+    axes[0].set_xticks(rates_k)
+    axes[0].grid(alpha=0.25)
+    axes[0].legend(frameon=False, fontsize=8, loc="upper left")
+
+    # Panel 2: Delivery-to-Completion Latency & Max Backlog Files (Saturation Knee)
+    d2c_s = [float(r["delivery_to_completion_ms_mean"]) / 1000.0 for r in sat_rows]
+    d2c_sd_s = [float(r["delivery_to_completion_ms_sd"]) / 1000.0 for r in sat_rows]
+    drain_s = [float(r["drain_s_mean"]) for r in sat_rows]
+    backlog = [float(r["max_backlog_files_mean"]) for r in sat_rows]
+    ax_l = axes[1]
+    ax_r = ax_l.twinx()
+    l1 = ax_l.errorbar(rates_k, d2c_s, yerr=d2c_sd_s, marker="o", linewidth=2, capsize=3, color=COLORS[4], label="Delivery→Complete (s)")
+    l2 = ax_l.plot(rates_k, drain_s, marker="^", linewidth=1.8, color=COLORS[1], label="Post-Publish Drain (s)")
+    l3 = ax_r.plot(rates_k, backlog, marker="D", linestyle="--", linewidth=1.8, color=COLORS[0], label="Peak Backlog (files)")
+    ax_l.set_xlabel("Target Rate (k rows / s)")
+    ax_l.set_ylabel("Latency / Drain Time (s)", color=COLORS[4])
+    ax_r.set_ylabel("Peak Pending Files", color=COLORS[0])
+    ax_l.set_title("Latency Knee & Queue Buildup")
+    ax_l.set_xticks(rates_k)
+    ax_l.grid(alpha=0.25)
+    lines = [l1] + l2 + l3
+    ax_l.legend(lines, [ln.get_label() for ln in lines], frameon=False, fontsize=7.5, loc="upper left")
+
+    # Panel 3: Watermark Semantics Verification (2s / 5s / 10s delay)
+    wm_labels = [f"{int(r['watermark_delay_s'])}s WM\n(state={int(r['peak_state_store_rows'])})" for r in wm_rows]
+    x = np.arange(len(wm_rows))
+    w = 0.25
+    ot = [float(r["ontime_0s_accept_pct"]) for r in wm_rows]
+    l_mod = [float(r["late_mod_accept_pct"]) for r in wm_rows]
+    l_sev = [float(r["late_sev_accept_pct"]) for r in wm_rows]
+    axes[2].bar(x - w, ot, width=w, label="On-time (0s)", color=COLORS[2])
+    axes[2].bar(x, l_mod, width=w, label="Late (5.2s)", color=COLORS[0])
+    axes[2].bar(x + w, l_sev, width=w, label="Late (9.5s)", color=COLORS[4])
+    axes[2].set_xticks(x, wm_labels, fontsize=8)
+    axes[2].set_ylim(0, 122)
+    axes[2].set_ylabel("Event Acceptance Rate (%)")
+    axes[2].set_title("Event-Time Watermark Semantics")
+    axes[2].grid(axis="y", alpha=0.25)
+    axes[2].set_axisbelow(True)
+    axes[2].legend(frameon=False, fontsize=7.5, loc="upper center", ncol=3)
+
+    _save(fig, out, "stage5_streaming_saturation_watermark", "Structured Streaming Saturation Knee & Out-of-Order Watermark Verification")
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--input-dir", type=Path, default=Path("outputs/stage5_extensions"))
@@ -287,6 +425,10 @@ def main() -> None:
     plot_udf_and_aqe(args.input_dir, args.figure_dir)
     plot_mllib_ablation(args.input_dir, args.figure_dir)
     plot_weight_sensitivity(args.input_dir, args.figure_dir)
+    if (args.input_dir / "vla_quality_comparison.csv").exists():
+        plot_vla_libero_comparison(args.input_dir, args.figure_dir)
+    if (args.input_dir / "streaming_saturation_summary.csv").exists() and (args.input_dir / "streaming_watermark_verification.csv").exists():
+        plot_streaming_saturation_watermark(args.input_dir, args.figure_dir)
 
 
 if __name__ == "__main__":

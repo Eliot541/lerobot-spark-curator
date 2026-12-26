@@ -113,3 +113,77 @@ def test_extract_enhanced_episode_features_geometry_and_gripper(spark) -> None:
     assert ep["gripper_range"] == pytest.approx(1.0)
     assert ep["z_span"] == pytest.approx(0.5)
     assert ep["net_displacement"] == pytest.approx(float(np.sqrt(1.0**2 + 0.5**2)), rel=1e-4)
+
+
+def test_libero_plus_declarative_config_valid() -> None:
+    from src.ingest.download_lerobot import build_allow_patterns, load_dataset_config
+
+    cfg = load_dataset_config(Path("config/datasets.yaml"))
+    assert "libero_plus" in cfg["datasets"]
+    spec = cfg["datasets"]["libero_plus"]
+    assert spec["fps"] == 20
+    assert spec["columns"]["ee_pos_indices"] == [0, 1, 2]
+    assert spec["columns"]["gripper_index"] == 6
+    patterns = build_allow_patterns(spec)
+    assert any("parquet" in p for p in patterns)
+    assert all("video" not in p.lower() for p in patterns)
+
+
+def test_producer_late_event_injection() -> None:
+    import random
+    from datetime import datetime, timezone
+    from src.streaming.telemetry_producer import build_batch_records
+
+    pool = [
+        {
+            "dataset_name": "stanford_hydra_dataset",
+            "episode_index": 0,
+            "frame_index": i,
+            "task_index": 0,
+            "ee_x": 0.1,
+            "ee_y": 0.2,
+            "ee_z": 0.3,
+            "speed": 0.5,
+            "jerk": 15.0,
+            "is_idle": 0,
+        }
+        for i in range(10)
+    ]
+    t0 = datetime(2026, 12, 26, 12, 0, 10, tzinfo=timezone.utc)
+    recs, _, _ = build_batch_records(
+        pool,
+        cursor=0,
+        batch_size=10,
+        robot_ids=["r1", "r2"],
+        rng=random.Random(42),
+        inject_anomaly_prob=0.0,
+        base_time=t0,
+        late_event_ratio=0.4,
+        late_within_watermark_sec=3.5,
+        late_beyond_watermark_sec=8.5,
+    )
+    tags = [r["injected_fault"] for r in recs]
+    assert tags.count("late_within_wm") == 2
+    assert tags.count("late_beyond_wm") == 2
+    assert tags.count("none") == 6
+
+
+def test_watermark_exact_accept_and_drop(spark, tmp_path: Path) -> None:
+    from src.benchmarks.bench_streaming_stress_watermark import run_single_watermark_experiment
+    from src.spark_jobs.job4_streaming_monitor import load_yaml
+
+    cfg = load_yaml(Path("config/thresholds.yaml"))["streaming"]
+    res_2s = run_single_watermark_experiment(
+        spark, watermark_sec=2, base_cfg=cfg, root=tmp_path / "wm2", events_per_group_batch=10
+    )
+    assert res_2s["ontime_0s_accept_pct"] == 100.0
+    assert res_2s["late_mod_accept_pct"] == 0.0
+    assert res_2s["late_sev_accept_pct"] == 0.0
+
+    res_5s = run_single_watermark_experiment(
+        spark, watermark_sec=5, base_cfg=cfg, root=tmp_path / "wm5", events_per_group_batch=10
+    )
+    assert res_5s["ontime_0s_accept_pct"] == 100.0
+    assert res_5s["late_mod_accept_pct"] == 100.0
+    assert res_5s["late_sev_accept_pct"] == 0.0
+    assert res_5s["spark_rows_dropped_by_watermark"] > 0

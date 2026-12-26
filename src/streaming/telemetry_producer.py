@@ -15,7 +15,7 @@ import os
 import random
 import shutil
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -81,10 +81,15 @@ def build_batch_records(
     rng: random.Random,
     inject_anomaly_prob: float,
     base_time: datetime | None = None,
+    late_event_ratio: float = 0.0,
+    late_within_watermark_sec: float = 3.5,
+    late_beyond_watermark_sec: float = 8.5,
 ) -> tuple[list[dict[str, Any]], int, str]:
-    """Build one JSONL micro-batch of telemetry events with optional fault injection."""
+    """Build one JSONL micro-batch of telemetry events with optional fault & late-event injection."""
     now = base_time or datetime.now(timezone.utc)
     event_ts_str = now.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    within_ts_str = (now - timedelta(seconds=late_within_watermark_sec)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    beyond_ts_str = (now - timedelta(seconds=late_beyond_watermark_sec)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
     fault_mode = "none"
     fault_robot = None
@@ -94,6 +99,10 @@ def build_batch_records(
 
     records: list[dict[str, Any]] = []
     pool_len = len(pool)
+    n_late_total = int(round(batch_size * max(0.0, min(1.0, late_event_ratio))))
+    n_late_within = n_late_total // 2
+    n_late_beyond = n_late_total - n_late_within
+
     for i in range(batch_size):
         src = pool[(cursor + i) % pool_len]
         robot_id = robot_ids[i % len(robot_ids)]
@@ -102,18 +111,26 @@ def build_batch_records(
         jerk = float(src.get("jerk") or 0.0)
         is_idle = int(src.get("is_idle") or 0)
         injected = "none"
+        rec_ts = event_ts_str
+
+        if i < n_late_within:
+            rec_ts = within_ts_str
+            injected = "late_within_wm"
+        elif i < n_late_within + n_late_beyond:
+            rec_ts = beyond_ts_str
+            injected = "late_beyond_wm"
 
         if fault_robot is not None and robot_id == fault_robot:
             if fault_mode == "jitter_spike":
                 jerk = round(rng.uniform(900.0, 2200.0), 3)
                 speed = round(max(speed, rng.uniform(4.0, 12.0)), 4)
                 is_idle = 0
-                injected = "jitter_spike"
+                injected = "jitter_spike" if injected == "none" else f"{injected}+jitter_spike"
             elif fault_mode == "comm_stall":
                 speed = 0.0
                 jerk = 0.0
                 is_idle = 1
-                injected = "comm_stall"
+                injected = "comm_stall" if injected == "none" else f"{injected}+comm_stall"
 
         records.append(
             {
@@ -122,7 +139,7 @@ def build_batch_records(
                 "episode_index": int(src["episode_index"]),
                 "frame_index": int(src["frame_index"]),
                 "task_index": int(src["task_index"]),
-                "event_time": event_ts_str,
+                "event_time": rec_ts,
                 "ee_x": round(float(src["ee_x"]), 5),
                 "ee_y": round(float(src["ee_y"]), 5),
                 "ee_z": round(float(src["ee_z"]), 5),
@@ -158,6 +175,9 @@ def run_producer(
     num_batches: int = 20,
     robot_ids: list[str] | None = None,
     inject_anomaly_prob: float = 0.2,
+    late_event_ratio: float = 0.0,
+    late_within_watermark_sec: float = 3.5,
+    late_beyond_watermark_sec: float = 8.5,
     clean_start: bool = False,
     seed: int = 42,
 ) -> dict[str, Any]:
@@ -185,6 +205,9 @@ def run_producer(
             robot_ids=robots,
             rng=rng,
             inject_anomaly_prob=inject_anomaly_prob,
+            late_event_ratio=late_event_ratio,
+            late_within_watermark_sec=late_within_watermark_sec,
+            late_beyond_watermark_sec=late_beyond_watermark_sec,
         )
         write_batch_atomic(records, output_dir, b_idx)
         total_rows += len(records)
@@ -226,6 +249,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--batch-interval-sec", type=float, default=0.5)
     parser.add_argument("--num-batches", type=int, default=20)
     parser.add_argument("--inject-anomaly-prob", type=float, default=0.25)
+    parser.add_argument("--late-event-ratio", type=float, default=0.0)
+    parser.add_argument("--late-within-watermark-sec", type=float, default=3.5)
+    parser.add_argument("--late-beyond-watermark-sec", type=float, default=8.5)
     parser.add_argument("--clean-start", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
     return parser.parse_args()
@@ -243,6 +269,9 @@ def main() -> None:
         batch_interval_sec=args.batch_interval_sec,
         num_batches=args.num_batches,
         inject_anomaly_prob=args.inject_anomaly_prob,
+        late_event_ratio=args.late_event_ratio,
+        late_within_watermark_sec=args.late_within_watermark_sec,
+        late_beyond_watermark_sec=args.late_beyond_watermark_sec,
         clean_start=args.clean_start,
         seed=args.seed,
     )

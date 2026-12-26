@@ -1,0 +1,143 @@
+{
+  "dataset_name": "libero_plus",
+  "zero_core_code_changes": true,
+  "schema_validation": {
+    "dataset_name": "libero_plus",
+    "repo_id": "lerobot/libero_plus",
+    "role": "vla_benchmark_3d",
+    "robot_type": "franka_panda",
+    "codebase_version": "v3.0",
+    "fps": 20,
+    "meta_total_episodes": 14347,
+    "meta_total_frames": 2238036,
+    "meta_total_tasks": 40,
+    "downloaded_parquet_files": 2,
+    "downloaded_parquet_mb": 101.64,
+    "downloaded_episodes": 14347,
+    "downloaded_frames": 2238036,
+    "state_col": "observation.state",
+    "state_shape": [
+      8
+    ],
+    "action_col": "action",
+    "action_shape": [
+      7
+    ],
+    "ee_pos_col": "observation.state",
+    "ee_pos_shape": [
+      8
+    ],
+    "ee_pos_indices": [
+      0,
+      1,
+      2
+    ],
+    "gripper_col": "observation.state",
+    "gripper_index": 6,
+    "success_col": null,
+    "sample_tasks": [
+      "put the white mug on the left plate and put the yellow and white mug on the right plate",
+      "put the cream cheese in the bowl",
+      "pick up the black bowl in the top drawer of the wooden cabinet and place it on the plate",
+      "pick up the alphabet soup and place it in the basket",
+      "pick up the black bowl next to the cookie box and place it on the plate"
+    ],
+    "status": "VALID"
+  },
+  "etl_funnel": {
+    "dataset_name": "libero_plus",
+    "fps": 20,
+    "raw_frames": 2238036,
+    "after_integrity_frames": 2238036,
+    "dropped_corrupt_frames": 0,
+    "after_dedup_frames": 2238036,
+    "dropped_duplicate_frames": 0,
+    "silver_frames": 2238036,
+    "silver_episodes": 14347,
+    "silver_tasks": 40,
+    "time_break_frames": 0,
+    "idle_frames": 4292,
+    "idle_ratio": 0.0019,
+    "spike_frames": 24423,
+    "spike_ratio": 0.0109,
+    "short_episodes": 0,
+    "long_episodes": 0,
+    "mean_speed": 2.0747,
+    "mean_jerk": 650.2548,
+    "elapsed_sec": 123.18
+  },
+  "quality_summary": {
+    "dataset_name": "libero_plus",
+    "total_episodes": 14347,
+    "total_frames": 2238036,
+    "gold_episodes": 14337,
+    "silver_episodes": 10,
+    "reject_episodes": 0,
+    "gold_frames": 2235796,
+    "mean_quality_score": 89.06,
+    "median_quality_score": 89.18,
+    "mean_s_smooth": 69.08,
+    "mean_s_active": 99.8,
+    "mean_s_integrity": 100.0,
+    "mean_s_duration": 99.64,
+    "mean_idle_ratio": 0.002,
+    "mean_spike_ratio": 0.0108,
+    "gold_episode_pct": 99.93,
+    "silver_episode_pct": 0.07,
+    "reject_episode_pct": 0.0
+  },
+  "issue_breakdown": [
+    {
+      "quality_tier": "Gold",
+      "primary_issue": "healthy",
+      "episodes": 14337
+    },
+    {
+      "quality_tier": "Silver",
+      "primary_issue": "high_jerk_spikes",
+      "episodes": 10
+    }
+  ],
+  "sim_vs_real_kinematics": [
+    {
+      "episodes": 14347,
+      "mean_ep_len": 156.0,
+      "median_ep_len": 138,
+      "mean_speed": 2.1874,
+      "median_p95_jerk": 927.87,
+      "mean_idle_pct": 0.2,
+      "mean_spike_pct": 1.08,
+      "mean_path_length_m": 1.1423,
+      "mean_net_disp_m": 0.3281,
+      "mean_straightness": 0.322,
+      "mean_z_span_m": 0.2523,
+      "mean_gripper_toggles": 13.1,
+      "dataset_name": "libero_plus",
+      "gripper_span_p99_p01": 0.0386,
+      "gripper_toggle_eps": 0.00193
+    },
+    {
+      "episodes": 15741,
+      "mean_ep_len": 287.0,
+      "median_ep_len": 219,
+      "mean_speed": 0.6158,
+      "median_p95_jerk": 163.48,
+      "mean_idle_pct": 6.64,
+      "mean_spike_pct": 0.88,
+      "mean_path_length_m": 1.6353,
+      "mean_net_disp_m": 0.3093,
+      "mean_straightness": 0.2754,
+      "mean_z_span_m": 0.3365,
+      "mean_gripper_toggles": 28.34,
+      "dataset_name": "droid_1_0_1",
+      "gripper_span_p99_p01": 0.99119,
+      "gripper_toggle_eps": 0.04956
+    }
+  ],
+  "expanded_platform_totals": {
+    "total_datasets": 7,
+    "total_frames": 7755093,
+    "total_episodes": 36026
+  },
+  "total_elapsed_sec": 375.14
+}

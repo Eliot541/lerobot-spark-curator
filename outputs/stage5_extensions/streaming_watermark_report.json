@@ -1,0 +1,46 @@
+{
+  "results": [
+    {
+      "watermark_delay_s": 2,
+      "ontime_0s_sent": 1000,
+      "ontime_0s_accepted": 1000,
+      "ontime_0s_accept_pct": 100.0,
+      "late_mod_sent": 500,
+      "late_mod_accepted": 0,
+      "late_mod_accept_pct": 0.0,
+      "late_sev_sent": 500,
+      "late_sev_accepted": 0,
+      "late_sev_accept_pct": 0.0,
+      "spark_rows_dropped_by_watermark": 20,
+      "peak_state_store_rows": 6
+    },
+    {
+      "watermark_delay_s": 5,
+      "ontime_0s_sent": 1000,
+      "ontime_0s_accepted": 1000,
+      "ontime_0s_accept_pct": 100.0,
+      "late_mod_sent": 500,
+      "late_mod_accepted": 500,
+      "late_mod_accept_pct": 100.0,
+      "late_sev_sent": 500,
+      "late_sev_accepted": 0,
+      "late_sev_accept_pct": 0.0,
+      "spark_rows_dropped_by_watermark": 10,
+      "peak_state_store_rows": 10
+    },
+    {
+      "watermark_delay_s": 10,
+      "ontime_0s_sent": 1000,
+      "ontime_0s_accepted": 1000,
+      "ontime_0s_accept_pct": 100.0,
+      "late_mod_sent": 500,
+      "late_mod_accepted": 500,
+      "late_mod_accept_pct": 100.0,
+      "late_sev_sent": 500,
+      "late_sev_accepted": 500,
+      "late_sev_accept_pct": 100.0,
+      "spark_rows_dropped_by_watermark": 0,
+      "peak_state_store_rows": 22
+    }
+  ]
+}

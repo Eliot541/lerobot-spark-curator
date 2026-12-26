@@ -145,3 +145,24 @@ datasets:
       gripper_col: observation.state.cartesian
       gripper_index: 6
       success_col: is_episode_successful
+
+  libero_plus:
+    repo_id: lerobot/libero_plus
+    role: vla_benchmark_3d
+    robot_type: franka_panda
+    fps: 20
+    description: "VLA manipulation benchmark (2.24M frames, 14,347 episodes, 40 tasks) for plug-and-play schema extensibility and sim-vs-real kinematic comparison."
+    download:
+      allow_patterns:
+        - "meta/*"
+        - "meta/**/*"
+        - "data/**/*.parquet"
+      max_parquet_files: null
+    columns:
+      state_col: observation.state
+      action_col: action
+      ee_pos_col: observation.state
+      ee_pos_indices: [0, 1, 2]
+      gripper_col: observation.state
+      gripper_index: 6
+      success_col: null
