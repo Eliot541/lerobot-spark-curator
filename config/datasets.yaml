@@ -147,6 +147,7 @@ datasets:
       success_col: is_episode_successful
 
   libero_plus:
+    include_by_default: false  # Stage 5 extension, outside the six-dataset baseline
     repo_id: lerobot/libero_plus
     role: vla_benchmark_3d
     robot_type: franka_panda

@@ -10,6 +10,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from src.ingest.datasets import select_dataset_names
 from src.ingest.download_lerobot import build_allow_patterns, load_dataset_config
 from src.ingest.inspect_schema import inspect_dataset
 from src.spark_jobs.spark_session import build_spark_session
@@ -23,6 +24,18 @@ def test_datasets_yaml_loads_and_forbids_videos() -> None:
         patterns = build_allow_patterns(spec)
         assert any("parquet" in p for p in patterns), f"{name} missing parquet pattern"
         assert all("video" not in p.lower() for p in patterns)
+
+
+def test_dataset_selection_keeps_libero_plus_opt_in() -> None:
+    datasets = load_dataset_config(Path("config/datasets.yaml"))["datasets"]
+    assert select_dataset_names(datasets, None) == [
+        "pusht", "berkeley_autolab_ur5", "taco_play", "stanford_hydra_dataset",
+        "austin_sirius_dataset", "droid_1_0_1",
+    ]
+    assert select_dataset_names(datasets, "libero_plus") == ["libero_plus"]
+    assert select_dataset_names(datasets, "pusht, libero_plus,pusht") == ["pusht", "libero_plus"]
+    with pytest.raises(KeyError, match="missing_dataset"):
+        select_dataset_names(datasets, "pusht,missing_dataset")
 
 
 def test_build_allow_patterns_rejects_video_pattern() -> None:

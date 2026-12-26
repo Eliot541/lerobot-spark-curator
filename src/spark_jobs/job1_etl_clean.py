@@ -21,6 +21,7 @@ from pyspark.sql import DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 from pyspark.sql.types import IntegerType, StringType, StructField, StructType
 
+from src.ingest.datasets import select_dataset_names
 from src.spark_jobs.spark_session import build_spark_session
 
 LOGGER = logging.getLogger(__name__)
@@ -467,7 +468,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--thresholds-config", type=Path, default=Path("config/thresholds.yaml"))
     parser.add_argument("--raw-dir", type=Path, default=Path("data/raw"))
     parser.add_argument("--silver-dir", type=Path, default=Path("data/silver"))
-    parser.add_argument("--datasets", type=str, default=None, help="Comma-separated dataset keys (default: all).")
+    parser.add_argument(
+        "--datasets", type=str, default=None,
+        help="Comma-separated dataset keys (default: datasets with include_by_default enabled).",
+    )
     parser.add_argument("--driver-memory", type=str, default="8g")
     parser.add_argument("--shuffle-partitions", type=int, default=16)
     parser.add_argument("--funnel-out", type=Path, default=Path("outputs/cleaning_funnel.json"))
@@ -480,11 +484,7 @@ def main() -> None:
 
     ds_cfg = load_yaml(args.datasets_config)["datasets"]
     thresholds = load_yaml(args.thresholds_config)
-    selected = (
-        [k.strip() for k in args.datasets.split(",") if k.strip()]
-        if args.datasets
-        else list(ds_cfg.keys())
-    )
+    selected = select_dataset_names(ds_cfg, args.datasets)
 
     args.silver_dir.mkdir(parents=True, exist_ok=True)
     spark = build_spark_session(

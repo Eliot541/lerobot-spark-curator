@@ -21,6 +21,7 @@ from src.spark_jobs.job5_mllib_advanced import (
     compute_nmi_and_purity,
     extract_enhanced_episode_features,
 )
+from src.spark_jobs.job6_vla_extension import build_quality_comparison
 from src.spark_jobs.spark_session import build_spark_session
 
 
@@ -127,6 +128,26 @@ def test_libero_plus_declarative_config_valid() -> None:
     patterns = build_allow_patterns(spec)
     assert any("parquet" in p for p in patterns)
     assert all("video" not in p.lower() for p in patterns)
+
+
+@pytest.mark.parametrize("already_in_baseline", [False, True])
+def test_libero_plus_counted_once(already_in_baseline: bool) -> None:
+    metrics = {
+        "gold_episode_pct": 100.0, "silver_episode_pct": 0.0, "reject_episode_pct": 0.0,
+        "mean_quality_score": 90.0, "mean_s_smooth": 90.0, "mean_s_active": 90.0,
+        "mean_s_integrity": 90.0, "mean_s_duration": 90.0,
+        "mean_idle_ratio": 0.0, "mean_spike_ratio": 0.0,
+    }
+    baseline = [{**metrics, "dataset_name": "pusht", "total_episodes": 2, "total_frames": 30}]
+    libero = {**metrics, "dataset_name": "libero_plus", "total_episodes": 3, "total_frames": 60}
+    if already_in_baseline:
+        baseline.append({**libero, "total_episodes": 1, "total_frames": 10})
+
+    rows, totals = build_quality_comparison(baseline, libero)
+
+    assert [row["dataset_name"] for row in rows] == ["pusht", "libero_plus"]
+    assert rows[1]["total_frames"] == 60
+    assert totals == {"total_datasets": 2, "total_frames": 90, "total_episodes": 5}
 
 
 def test_producer_late_event_injection() -> None:

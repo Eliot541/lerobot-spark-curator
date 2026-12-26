@@ -14,6 +14,8 @@ from typing import Any
 import yaml
 from huggingface_hub import snapshot_download
 
+from src.ingest.datasets import select_dataset_names
+
 LOGGER = logging.getLogger(__name__)
 
 DEFAULT_IGNORE_PATTERNS = [
@@ -115,7 +117,7 @@ def parse_args() -> argparse.Namespace:
         "--datasets",
         type=str,
         default=None,
-        help="Comma-separated dataset keys from config (default: all configured datasets).",
+        help="Comma-separated dataset keys (default: datasets with include_by_default enabled).",
     )
     parser.add_argument("--max-workers", type=int, default=4)
     parser.add_argument("--dry-run", action="store_true")
@@ -128,13 +130,7 @@ def main() -> None:
     cfg = load_dataset_config(args.config)
     all_datasets: dict[str, Any] = cfg["datasets"]
 
-    if args.datasets:
-        selected = [k.strip() for k in args.datasets.split(",") if k.strip()]
-        unknown = [k for k in selected if k not in all_datasets]
-        if unknown:
-            raise KeyError(f"Unknown dataset keys: {unknown}. Available: {list(all_datasets.keys())}")
-    else:
-        selected = list(all_datasets.keys())
+    selected = select_dataset_names(all_datasets, args.datasets)
 
     summaries = []
     for name in selected:

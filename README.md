@@ -26,6 +26,19 @@ python -m src.ingest.inspect_schema --config config/datasets.yaml --raw-dir data
 pytest -q
 ```
 
+## Six-dataset baseline and LIBERO-Plus
+
+Download, schema inspection and Job 1 use the original six datasets by default. Set `include_by_default: false` in the registry for optional datasets. Pass `--datasets` with comma-separated names to select them explicitly.
+
+To run the Stage 5 extension after Job 2 has written `outputs/quality_summary.json`, use the following commands. Job 6 runs its own ETL in a temporary directory and replaces any existing LIBERO-Plus row in the comparison. It leaves the baseline files intact.
+
+```bash
+python -m src.ingest.download_lerobot --datasets libero_plus --output-dir data/raw
+python -m src.spark_jobs.job6_vla_extension --raw-dir data/raw
+```
+
+Job 2 reads every partition in its Silver directory. For a six-dataset rerun, use a clean Silver directory if an earlier run included LIBERO-Plus.
+
 ## Reproduce the Spark system benchmarks
 
 The benchmark commands use the Stage 1 Bronze and Stage 2 Silver Parquet data already on disk. Run the commands sequentially on the same host to avoid contention between measurements. The defaults measure three trials per configuration and use seed 42 for the trial order.
@@ -44,7 +57,9 @@ Generate the four 300 DPI PNG and vector PDF figures with `uv run --no-project -
 
 ## Interactive 3D Dashboard & Live Demo
 
-The 5-page Streamlit + Plotly dashboard (`dashboard/app.py`) supports both the full Silver/Gold data lake on the VM and a compact real-data showcase cache (`data/dashboard_cache/`) for instant local exploration:
+Use Streamlit 1.53.0 or later for stretch-width tables and bilingual widget state. Upgrade existing environments with `python -m pip install -r requirements.txt`.
+
+The 6-page Streamlit + Plotly dashboard (`dashboard/app.py`) supports both the full Silver/Gold data lake on the VM and a compact real-data showcase cache (`data/dashboard_cache/`) for instant local exploration:
 
 ```bash
 # Optional: refresh compact showcase cache from full Silver/Gold Parquet

@@ -117,6 +117,34 @@ def summarize_vla_kinematics(silver_df: DataFrame, dataset_label: str) -> dict[s
     return agg
 
 
+def build_quality_comparison(
+    baseline: list[dict[str, Any]], libero_summary: dict[str, Any]
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Replace any previous LIBERO-Plus result and derive CSV and totals from the same rows."""
+    by_name = {ds["dataset_name"]: ds for ds in baseline}
+    by_name["libero_plus"] = libero_summary
+    domains = {"pusht": "2D Sim", "libero_plus": "VLA Benchmark (New)"}
+    fields = (
+        "total_episodes", "total_frames", "gold_episode_pct", "silver_episode_pct",
+        "reject_episode_pct", "mean_quality_score", "mean_s_smooth", "mean_s_active",
+        "mean_s_integrity", "mean_s_duration", "mean_idle_ratio", "mean_spike_ratio",
+    )
+    rows = [
+        {
+            "dataset_name": name,
+            "domain": domains.get(name, "Real-Robot Teleop"),
+            **{field: ds[field] for field in fields},
+        }
+        for name, ds in by_name.items()
+    ]
+    totals = {
+        "total_datasets": len(rows),
+        "total_frames": sum(row["total_frames"] for row in rows),
+        "total_episodes": sum(row["total_episodes"] for row in rows),
+    }
+    return rows, totals
+
+
 def _write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
     if not rows:
         return
@@ -223,46 +251,8 @@ def main() -> None:
                 droid_kin = summarize_vla_kinematics(droid_silver, "droid_1_0_1")
                 LOGGER.info("[VLA] droid_1_0_1 kinematic profile: %s", droid_kin)
 
-        # Merge quality comparison table (6 baseline datasets + new libero_plus)
         baseline_q = json.loads(args.baseline_quality_json.read_text(encoding="utf-8"))
-        q_rows = []
-        for ds in baseline_q["datasets"]:
-            q_rows.append(
-                {
-                    "dataset_name": ds["dataset_name"],
-                    "domain": "2D Sim" if ds["dataset_name"] == "pusht" else "Real-Robot Teleop",
-                    "total_episodes": ds["total_episodes"],
-                    "total_frames": ds["total_frames"],
-                    "gold_episode_pct": ds["gold_episode_pct"],
-                    "silver_episode_pct": ds["silver_episode_pct"],
-                    "reject_episode_pct": ds["reject_episode_pct"],
-                    "mean_quality_score": ds["mean_quality_score"],
-                    "mean_s_smooth": ds["mean_s_smooth"],
-                    "mean_s_active": ds["mean_s_active"],
-                    "mean_s_integrity": ds["mean_s_integrity"],
-                    "mean_s_duration": ds["mean_s_duration"],
-                    "mean_idle_ratio": ds["mean_idle_ratio"],
-                    "mean_spike_ratio": ds["mean_spike_ratio"],
-                }
-            )
-        q_rows.append(
-            {
-                "dataset_name": "libero_plus",
-                "domain": "VLA Benchmark (New)",
-                "total_episodes": int(libero_q_summary["total_episodes"]),
-                "total_frames": int(libero_q_summary["total_frames"]),
-                "gold_episode_pct": float(libero_q_summary["gold_episode_pct"]),
-                "silver_episode_pct": float(libero_q_summary["silver_episode_pct"]),
-                "reject_episode_pct": float(libero_q_summary["reject_episode_pct"]),
-                "mean_quality_score": float(libero_q_summary["mean_quality_score"]),
-                "mean_s_smooth": float(libero_q_summary["mean_s_smooth"]),
-                "mean_s_active": float(libero_q_summary["mean_s_active"]),
-                "mean_s_integrity": float(libero_q_summary["mean_s_integrity"]),
-                "mean_s_duration": float(libero_q_summary["mean_s_duration"]),
-                "mean_idle_ratio": float(libero_q_summary["mean_idle_ratio"]),
-                "mean_spike_ratio": float(libero_q_summary["mean_spike_ratio"]),
-            }
-        )
+        q_rows, totals = build_quality_comparison(baseline_q["datasets"], libero_q_summary)
         _write_csv(args.output_dir / "vla_quality_comparison.csv", q_rows)
 
         sim_vs_real_rows = [libero_kin] + ([droid_kin] if droid_kin is not None else [])
@@ -270,8 +260,6 @@ def main() -> None:
 
         # Sanitize schema_check paths before saving
         schema_clean = {k: v for k, v in schema_check.items() if "path" not in k.lower()}
-        total_combined_frames = int(baseline_q["total_frames"]) + int(libero_q_summary["total_frames"])
-        total_combined_episodes = int(baseline_q["total_episodes"]) + int(libero_q_summary["total_episodes"])
 
         report = {
             "dataset_name": "libero_plus",
@@ -281,21 +269,18 @@ def main() -> None:
             "quality_summary": libero_q_summary,
             "issue_breakdown": issue_rows,
             "sim_vs_real_kinematics": sim_vs_real_rows,
-            "expanded_platform_totals": {
-                "total_datasets": 7,
-                "total_frames": total_combined_frames,
-                "total_episodes": total_combined_episodes,
-            },
+            "expanded_platform_totals": totals,
             "total_elapsed_sec": round(time.perf_counter() - t0, 2),
         }
         (args.output_dir / "vla_libero_plus_report.json").write_text(
             json.dumps(report, indent=2) + "\n", encoding="utf-8"
         )
         LOGGER.info(
-            "[VLA] Completed cleanly in %.2fs | Combined platform: 7 datasets, %d frames, %d episodes",
+            "[VLA] Completed cleanly in %.2fs | Combined platform: %d datasets, %d frames, %d episodes",
             report["total_elapsed_sec"],
-            total_combined_frames,
-            total_combined_episodes,
+            totals["total_datasets"],
+            totals["total_frames"],
+            totals["total_episodes"],
         )
     finally:
         spark.stop()

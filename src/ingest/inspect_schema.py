@@ -16,6 +16,8 @@ from typing import Any
 import pyarrow.parquet as pq
 import yaml
 
+from src.ingest.datasets import select_dataset_names
+
 LOGGER = logging.getLogger(__name__)
 
 
@@ -165,7 +167,10 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Validate downloaded LeRobot schemas.")
     parser.add_argument("--config", type=Path, default=Path("config/datasets.yaml"))
     parser.add_argument("--raw-dir", type=Path, default=Path("data/raw"))
-    parser.add_argument("--datasets", type=str, default=None)
+    parser.add_argument(
+        "--datasets", type=str, default=None,
+        help="Comma-separated dataset keys (default: datasets with include_by_default enabled).",
+    )
     parser.add_argument("--report-out", type=Path, default=Path("outputs/schema_report.json"))
     return parser.parse_args()
 
@@ -177,11 +182,7 @@ def main() -> None:
         cfg = yaml.safe_load(fh)
     all_datasets: dict[str, Any] = cfg["datasets"]
 
-    selected = (
-        [k.strip() for k in args.datasets.split(",") if k.strip()]
-        if args.datasets
-        else list(all_datasets.keys())
-    )
+    selected = select_dataset_names(all_datasets, args.datasets)
 
     results = []
     for name in selected:

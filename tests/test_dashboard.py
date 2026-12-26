@@ -1,4 +1,4 @@
-"""Unit tests and Streamlit AppTest verification for the 5-page dashboard."""
+"""Unit tests and Streamlit AppTest verification for the 6-page dashboard."""
 
 from __future__ import annotations
 
@@ -215,7 +215,11 @@ def test_bilingual_dashboard_preserves_selections(sample_cache: Path, monkeypatc
     at.selectbox(key="alert_level_filter").select("WARNING")
     at.radio(key="pca_color_by").set_value("quality_tier")
     at.multiselect(key="overview_datasets").set_value([])
+    at.selectbox(key="s5_weight_preset").select("uniform_equal")
     at.run()
+    assert not at.exception
+    at.slider(key="s5_ws_uniform_equal").set_value(0.45)
+    at.slider(key="s5_gold_threshold").set_value(85.0).run()
     assert not at.exception
     if "dashboard_tab" in at.session_state:
         at.session_state["dashboard_tab"] = chinese_tabs[1]
@@ -235,6 +239,9 @@ def test_bilingual_dashboard_preserves_selections(sample_cache: Path, monkeypatc
             assert at.session_state["dashboard_tab"] == tabs[1]
         assert column in at.dataframe[0].value.columns
         assert at.multiselect(key="overview_datasets").value == []
+        assert at.selectbox(key="s5_weight_preset").value == "uniform_equal"
+        assert at.slider(key="s5_ws_uniform_equal").value == pytest.approx(0.45)
+        assert at.slider(key="s5_gold_threshold").value == 85.0
         assert at.radio(key="pca_color_by").value == "quality_tier"
         color = at.selectbox(key="trajectory_color")
         assert color.value == "speed"
