@@ -1,0 +1,5 @@
+cluster_id,episode_count,mean_ep_len,mean_idle_ratio,mean_spike_ratio,mean_quality_score,gold_pct,pusht_share_pct,datasets_represented,best_k,episode_pct
+0,8877,232.5,0.0548,0.0064,91.66,99.61,1.14,6,4,40.95
+1,419,139.5,0.5783,0.0015,74.9,35.32,0.48,4,4,1.93
+2,8391,174.0,0.0798,0.0125,85.72,87.22,0.76,6,4,38.71
+3,3992,484.6,0.0328,0.009,89.29,97.92,0.98,6,4,18.41

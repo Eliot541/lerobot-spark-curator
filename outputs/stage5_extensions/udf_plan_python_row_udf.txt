@@ -1,0 +1,19 @@
+AdaptiveSparkPlan isFinalPlan=true
++- == Final Plan ==
+   *(3) HashAggregate(keys=[dataset_name#480, task_index#481], functions=[count(1), avg(_m#495.action_l2), avg(_m#495.kin_energy), sum(_m#495.anomaly_flag)], output=[dataset_name#480, task_index#481, rows#514L, mean_action_l2#516, mean_kin_energy#518, anomaly_frames#520L])
+   +- AQEShuffleRead coalesced
+      +- ShuffleQueryStage 0
+         +- Exchange hashpartitioning(dataset_name#480, task_index#481, 16), ENSURE_REQUIREMENTS, [plan_id=391]
+            +- *(2) HashAggregate(keys=[dataset_name#480, task_index#481], functions=[partial_count(1), partial_avg(_m#495.action_l2), partial_avg(_m#495.kin_energy), partial_sum(_m#495.anomaly_flag)], output=[dataset_name#480, task_index#481, count#537L, sum#538, count#539L, sum#540, count#541L, sum#542L])
+               +- *(2) Project [dataset_name#480, task_index#481, pythonUDF0#530 AS _m#495]
+                  +- BatchEvalPython [_py_row_metrics(speed#482, accel#483, jerk#484, is_idle#485, action_vec#486)#494], [pythonUDF0#530]
+                     +- *(1) ColumnarToRow
+                        +- FileScan parquet [dataset_name#480,task_index#481,speed#482,accel#483,jerk#484,is_idle#485,action_vec#486] Batched: true, DataFilters: [], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:<work_dir>/udf-aqe-8ui..., PartitionFilters: [], PushedFilters: [], ReadSchema: struct<dataset_name:string,task_index:int,speed:double,accel:double,jerk:double,is_idle:int,actio...
++- == Initial Plan ==
+   HashAggregate(keys=[dataset_name#480, task_index#481], functions=[count(1), avg(_m#495.action_l2), avg(_m#495.kin_energy), sum(_m#495.anomaly_flag)], output=[dataset_name#480, task_index#481, rows#514L, mean_action_l2#516, mean_kin_energy#518, anomaly_frames#520L])
+   +- Exchange hashpartitioning(dataset_name#480, task_index#481, 16), ENSURE_REQUIREMENTS, [plan_id=367]
+      +- HashAggregate(keys=[dataset_name#480, task_index#481], functions=[partial_count(1), partial_avg(_m#495.action_l2), partial_avg(_m#495.kin_energy), partial_sum(_m#495.anomaly_flag)], output=[dataset_name#480, task_index#481, count#537L, sum#538, count#539L, sum#540, count#541L, sum#542L])
+         +- Project [dataset_name#480, task_index#481, pythonUDF0#530 AS _m#495]
+            +- BatchEvalPython [_py_row_metrics(speed#482, accel#483, jerk#484, is_idle#485, action_vec#486)#494], [pythonUDF0#530]
+               +- FileScan parquet [dataset_name#480,task_index#481,speed#482,accel#483,jerk#484,is_idle#485,action_vec#486] Batched: true, DataFilters: [], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:<work_dir>/udf-aqe-8ui..., PartitionFilters: [], PushedFilters: [], ReadSchema: struct<dataset_name:string,task_index:int,speed:double,accel:double,jerk:double,is_idle:int,actio...
+

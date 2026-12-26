@@ -1,0 +1,5 @@
+layout,repeats,files_on_disk_mean,files_on_disk_sd,partition_dirs_mean,partition_dirs_sd,result_rows_mean,result_rows_sd,query_s_mean,query_s_sd,scan_files_mean,scan_files_sd,scan_file_bytes_mean,scan_file_bytes_sd,scan_output_rows_mean,scan_output_rows_sd,hive_partitions_read_mean,hive_partitions_read_sd
+flat_sorted,3,16,0.0,0,0.0,1462,0.0,0.43408519000028417,0.027560449000162433,16,0.0,145542871,0.0,30388,0.0,0,0.0
+hive_dataset_task,3,2336,0.0,2338,0.0,1462,0.0,15.04917525233759,0.6366724668069621,1,0.0,424424,0.0,2838,0.0,1,0.0
+opt_coarse_dataset_sorted,3,17,0.0,2,0.0,1462,0.0,0.4269977506725506,0.07389343157313545,4,0.0,33218908,0.0,54201,0.0,1,0.0
+opt_dataset_task_bucket16,3,32,0.0,34,0.0,1462,0.0,0.429446524673646,0.018699773336977258,1,0.0,2376795,0.0,16104,0.0,1,0.0

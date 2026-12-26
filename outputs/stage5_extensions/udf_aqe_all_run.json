@@ -1,0 +1,21 @@
+{
+  "application_id": "local-1798257948960",
+  "spark_version": "3.5.10",
+  "platform": "Linux-6.8.0-1077-gcp-x86_64-with-glibc2.35",
+  "options": {
+    "output_dir": "outputs/stage5_extensions",
+    "work_dir": "data/work",
+    "silver_dir": "data/silver",
+    "repeats": 3,
+    "seed": 42,
+    "master": "local[4]",
+    "driver_memory": "6g",
+    "shuffle_partitions": 16,
+    "ui_port": 4041,
+    "mode": "all",
+    "udf_frames": 500000,
+    "aqe_droid_frames": 2000000,
+    "aqe_shuffle_partitions": 200
+  },
+  "adaptive_execution": true
+}

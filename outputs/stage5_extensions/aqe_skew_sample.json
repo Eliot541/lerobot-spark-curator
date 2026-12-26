@@ -1,0 +1,10 @@
+{
+  "dataset_frames": {
+    "pusht": 25650,
+    "taco_play": 237798,
+    "droid_1_0_1": 2000000
+  },
+  "total_frames": 2263448,
+  "max_to_min_skew_ratio": 77.97,
+  "initial_shuffle_partitions": 200
+}

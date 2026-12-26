@@ -1,0 +1,4 @@
+mode,repeats,initial_shuffle_partitions_mean,initial_shuffle_partitions_sd,final_partitions_mean,final_partitions_sd,aqe_shuffle_reads_mean,aqe_shuffle_reads_sd,elapsed_s_mean,elapsed_s_sd,frames_per_s_mean,frames_per_s_sd
+aqe_off,3,200,0.0,200,0.0,0,0.0,4.8316585830034455,1.3183586954318793,489807.74397257785,117677.10826119044
+aqe_on_coalesce_skew,3,200,0.0,2,0.0,2,0.0,3.7125940093343766,0.9302217155351471,632809.4559189668,138546.241214723
+aqe_on_full,3,200,0.0,2,0.0,2,0.0,3.1659296116607343,0.5045454170113386,726901.54130735,113022.2000591336

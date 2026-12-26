@@ -1,0 +1,34 @@
+AdaptiveSparkPlan isFinalPlan=true
++- == Final Plan ==
+   *(4) HashAggregate(keys=[dataset_name#1024, episode_index#999], functions=[count(1), avg((speed#1015 - ds_avg_speed#1078)), max((jerk#1017 / greatest(ds_avg_jerk#1080, 1.0E-6)))], output=[dataset_name#1024, episode_index#999, ep_frames#1174L, mean_centered_speed#1176, max_rel_jerk#1178])
+   +- *(4) HashAggregate(keys=[dataset_name#1024, episode_index#999], functions=[partial_count(1), partial_avg((speed#1015 - ds_avg_speed#1078)), partial_max((jerk#1017 / greatest(ds_avg_jerk#1080, 1.0E-6)))], output=[dataset_name#1024, episode_index#999, count#1188L, sum#1189, count#1190L, max#1191])
+      +- *(4) Project [dataset_name#1024, episode_index#999, speed#1015, jerk#1017, ds_avg_speed#1078, ds_avg_jerk#1080]
+         +- *(4) BroadcastHashJoin [dataset_name#1024], [dataset_name#1113], Inner, BuildRight, false
+            :- AQEShuffleRead coalesced
+            :  +- ShuffleQueryStage 0
+            :     +- Exchange hashpartitioning(dataset_name#1024, 200), ENSURE_REQUIREMENTS, [plan_id=968]
+            :        +- *(1) ColumnarToRow
+            :           +- FileScan parquet [episode_index#999,speed#1015,jerk#1017,dataset_name#1024] Batched: true, DataFilters: [], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:<work_dir>/udf-aqe-eub..., PartitionFilters: [isnotnull(dataset_name#1024)], PushedFilters: [], ReadSchema: struct<episode_index:int,speed:double,jerk:double>
+            +- BroadcastQueryStage 2
+               +- BroadcastExchange HashedRelationBroadcastMode(List(input[0, string, true]),false), [plan_id=1052]
+                  +- *(3) HashAggregate(keys=[dataset_name#1113], functions=[avg(speed#1104), avg(jerk#1106)], output=[dataset_name#1113, ds_avg_speed#1078, ds_avg_jerk#1080])
+                     +- AQEShuffleRead coalesced
+                        +- ShuffleQueryStage 1
+                           +- Exchange hashpartitioning(dataset_name#1113, 200), ENSURE_REQUIREMENTS, [plan_id=988]
+                              +- *(2) HashAggregate(keys=[dataset_name#1113], functions=[partial_avg(speed#1104), partial_avg(jerk#1106)], output=[dataset_name#1113, sum#1196, count#1197L, sum#1198, count#1199L])
+                                 +- *(2) ColumnarToRow
+                                    +- FileScan parquet [speed#1104,jerk#1106,dataset_name#1113] Batched: true, DataFilters: [], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:<work_dir>/udf-aqe-eub..., PartitionFilters: [isnotnull(dataset_name#1113)], PushedFilters: [], ReadSchema: struct<speed:double,jerk:double>
++- == Initial Plan ==
+   HashAggregate(keys=[dataset_name#1024, episode_index#999], functions=[count(1), avg((speed#1015 - ds_avg_speed#1078)), max((jerk#1017 / greatest(ds_avg_jerk#1080, 1.0E-6)))], output=[dataset_name#1024, episode_index#999, ep_frames#1174L, mean_centered_speed#1176, max_rel_jerk#1178])
+   +- HashAggregate(keys=[dataset_name#1024, episode_index#999], functions=[partial_count(1), partial_avg((speed#1015 - ds_avg_speed#1078)), partial_max((jerk#1017 / greatest(ds_avg_jerk#1080, 1.0E-6)))], output=[dataset_name#1024, episode_index#999, count#1188L, sum#1189, count#1190L, max#1191])
+      +- Project [dataset_name#1024, episode_index#999, speed#1015, jerk#1017, ds_avg_speed#1078, ds_avg_jerk#1080]
+         +- SortMergeJoin [dataset_name#1024], [dataset_name#1113], Inner
+            :- Sort [dataset_name#1024 ASC NULLS FIRST], false, 0
+            :  +- Exchange hashpartitioning(dataset_name#1024, 200), ENSURE_REQUIREMENTS, [plan_id=953]
+            :     +- FileScan parquet [episode_index#999,speed#1015,jerk#1017,dataset_name#1024] Batched: true, DataFilters: [], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:<work_dir>/udf-aqe-eub..., PartitionFilters: [isnotnull(dataset_name#1024)], PushedFilters: [], ReadSchema: struct<episode_index:int,speed:double,jerk:double>
+            +- Sort [dataset_name#1113 ASC NULLS FIRST], false, 0
+               +- HashAggregate(keys=[dataset_name#1113], functions=[avg(speed#1104), avg(jerk#1106)], output=[dataset_name#1113, ds_avg_speed#1078, ds_avg_jerk#1080])
+                  +- Exchange hashpartitioning(dataset_name#1113, 200), ENSURE_REQUIREMENTS, [plan_id=949]
+                     +- HashAggregate(keys=[dataset_name#1113], functions=[partial_avg(speed#1104), partial_avg(jerk#1106)], output=[dataset_name#1113, sum#1196, count#1197L, sum#1198, count#1199L])
+                        +- FileScan parquet [speed#1104,jerk#1106,dataset_name#1113] Batched: true, DataFilters: [], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:<work_dir>/udf-aqe-eub..., PartitionFilters: [isnotnull(dataset_name#1113)], PushedFilters: [], ReadSchema: struct<speed:double,jerk:double>
+

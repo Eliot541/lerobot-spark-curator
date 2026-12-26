@@ -1,0 +1,6 @@
+model_config,num_features,class_weighted,cv_tuned,accuracy,macro_f1,failure_precision,failure_recall,failure_f1,positive_f1,auc_roc,pr_auc,elapsed_sec
+LR_base8,8,False,False,0.8409,0.5864,0.9255,0.1526,0.262,0.9108,0.7011,0.8846,11.45
+RF_base8,8,False,False,0.862,0.7091,0.7617,0.3702,0.4982,0.92,0.873,0.9617,20.71
+GBT_base8,8,False,False,0.8669,0.7385,0.7273,0.4491,0.5553,0.9217,0.8823,0.9652,60.56
+RF_feat16_weighted,16,True,False,0.8708,0.7889,0.6453,0.6702,0.6575,0.9204,0.8955,0.9703,30.05
+GBT_feat16_weighted_cv,16,True,True,0.8425,0.7746,0.5519,0.793,0.6508,0.8983,0.8981,0.9711,505.83

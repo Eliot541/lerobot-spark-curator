@@ -1,0 +1,15 @@
+*(5) HashAggregate(keys=[dataset_name#819, episode_index#794], functions=[count(1), avg((speed#810 - ds_avg_speed#873)), max((jerk#812 / greatest(ds_avg_jerk#875, 1.0E-6)))], output=[dataset_name#819, episode_index#794, ep_frames#969L, mean_centered_speed#971, max_rel_jerk#973])
++- *(5) HashAggregate(keys=[dataset_name#819, episode_index#794], functions=[partial_count(1), partial_avg((speed#810 - ds_avg_speed#873)), partial_max((jerk#812 / greatest(ds_avg_jerk#875, 1.0E-6)))], output=[dataset_name#819, episode_index#794, count#983L, sum#984, count#985L, max#986])
+   +- *(5) Project [dataset_name#819, episode_index#794, speed#810, jerk#812, ds_avg_speed#873, ds_avg_jerk#875]
+      +- *(5) SortMergeJoin [dataset_name#819], [dataset_name#908], Inner
+         :- *(2) Sort [dataset_name#819 ASC NULLS FIRST], false, 0
+         :  +- Exchange hashpartitioning(dataset_name#819, 200), ENSURE_REQUIREMENTS, [plan_id=885]
+         :     +- *(1) ColumnarToRow
+         :        +- FileScan parquet [episode_index#794,speed#810,jerk#812,dataset_name#819] Batched: true, DataFilters: [], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:<work_dir>/udf-aqe-eub..., PartitionFilters: [isnotnull(dataset_name#819)], PushedFilters: [], ReadSchema: struct<episode_index:int,speed:double,jerk:double>
+         +- *(4) Sort [dataset_name#908 ASC NULLS FIRST], false, 0
+            +- *(4) HashAggregate(keys=[dataset_name#908], functions=[avg(speed#899), avg(jerk#901)], output=[dataset_name#908, ds_avg_speed#873, ds_avg_jerk#875])
+               +- Exchange hashpartitioning(dataset_name#908, 200), ENSURE_REQUIREMENTS, [plan_id=894]
+                  +- *(3) HashAggregate(keys=[dataset_name#908], functions=[partial_avg(speed#899), partial_avg(jerk#901)], output=[dataset_name#908, sum#991, count#992L, sum#993, count#994L])
+                     +- *(3) ColumnarToRow
+                        +- FileScan parquet [speed#899,jerk#901,dataset_name#908] Batched: true, DataFilters: [], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:<work_dir>/udf-aqe-eub..., PartitionFilters: [isnotnull(dataset_name#908)], PushedFilters: [], ReadSchema: struct<speed:double,jerk:double>
+

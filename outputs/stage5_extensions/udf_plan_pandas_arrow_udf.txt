@@ -1,0 +1,19 @@
+AdaptiveSparkPlan isFinalPlan=true
++- == Final Plan ==
+   *(3) HashAggregate(keys=[dataset_name#310, task_index#311], functions=[count(1), avg(_m#325.action_l2), avg(_m#325.kin_energy), sum(_m#325.anomaly_flag)], output=[dataset_name#310, task_index#311, rows#344L, mean_action_l2#346, mean_kin_energy#348, anomaly_frames#350L])
+   +- AQEShuffleRead coalesced
+      +- ShuffleQueryStage 0
+         +- Exchange hashpartitioning(dataset_name#310, task_index#311, 16), ENSURE_REQUIREMENTS, [plan_id=273]
+            +- *(2) HashAggregate(keys=[dataset_name#310, task_index#311], functions=[partial_count(1), partial_avg(_m#325.action_l2), partial_avg(_m#325.kin_energy), partial_sum(_m#325.anomaly_flag)], output=[dataset_name#310, task_index#311, count#367L, sum#368, count#369L, sum#370, count#371L, sum#372L])
+               +- *(2) Project [dataset_name#310, task_index#311, pythonUDF0#360 AS _m#325]
+                  +- ArrowEvalPython [_pandas_batch_metrics(speed#312, accel#313, jerk#314, is_idle#315, action_vec#316)#324], [pythonUDF0#360], 200
+                     +- *(1) ColumnarToRow
+                        +- FileScan parquet [dataset_name#310,task_index#311,speed#312,accel#313,jerk#314,is_idle#315,action_vec#316] Batched: true, DataFilters: [], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:<work_dir>/udf-aqe-8ui..., PartitionFilters: [], PushedFilters: [], ReadSchema: struct<dataset_name:string,task_index:int,speed:double,accel:double,jerk:double,is_idle:int,actio...
++- == Initial Plan ==
+   HashAggregate(keys=[dataset_name#310, task_index#311], functions=[count(1), avg(_m#325.action_l2), avg(_m#325.kin_energy), sum(_m#325.anomaly_flag)], output=[dataset_name#310, task_index#311, rows#344L, mean_action_l2#346, mean_kin_energy#348, anomaly_frames#350L])
+   +- Exchange hashpartitioning(dataset_name#310, task_index#311, 16), ENSURE_REQUIREMENTS, [plan_id=249]
+      +- HashAggregate(keys=[dataset_name#310, task_index#311], functions=[partial_count(1), partial_avg(_m#325.action_l2), partial_avg(_m#325.kin_energy), partial_sum(_m#325.anomaly_flag)], output=[dataset_name#310, task_index#311, count#367L, sum#368, count#369L, sum#370, count#371L, sum#372L])
+         +- Project [dataset_name#310, task_index#311, pythonUDF0#360 AS _m#325]
+            +- ArrowEvalPython [_pandas_batch_metrics(speed#312, accel#313, jerk#314, is_idle#315, action_vec#316)#324], [pythonUDF0#360], 200
+               +- FileScan parquet [dataset_name#310,task_index#311,speed#312,accel#313,jerk#314,is_idle#315,action_vec#316] Batched: true, DataFilters: [], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:<work_dir>/udf-aqe-8ui..., PartitionFilters: [], PushedFilters: [], ReadSchema: struct<dataset_name:string,task_index:int,speed:double,accel:double,jerk:double,is_idle:int,actio...
+
