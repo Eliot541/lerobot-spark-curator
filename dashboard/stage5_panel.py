@@ -1,7 +1,7 @@
 """Page 6 of the LeRobot-Spark-Curator Dashboard: Stage 5 Validation & Interactive Tuning.
 
-Keeps Pages 1-5 strictly locked to the original 6-dataset baseline while providing:
-  1. Interactive What-If quality weight & Gold threshold simulator over all 15,741
+Shows the original Stage 5 experiments independently of overview filters:
+  1. Interactive What-If quality weight & Tier 1 threshold simulator over all 15,741
      labeled DROID episodes (exact 2-decimal rounding parity with Spark Job 2).
   2. Interactive charts and tables for Stage 5 follow-up verification:
      - Storage layout total-cost / break-even (write + point query + full scan)
@@ -61,7 +61,7 @@ def compute_what_if_metrics(
 
     Uses exact 2-decimal rounding (`np.round(raw + 1e-12, 2)`) matching Spark Job 2's
     `F.round(..., 2)` so the default (0.35, 0.30, 0.20, 0.15) at threshold 80.0
-    matches the baseline catalog Gold count exactly.
+    matches the baseline catalog Tier 1 count exactly.
     """
     if subscores_df.empty:
         return {
@@ -187,7 +187,7 @@ def _render_what_if_simulator(assets: dict[str, Any], t: Translator) -> None:
     st.markdown(
         t(
             "### 1. DROID 质量评分交互式调权与阈值模拟器（15,741 条真实成败标签）",
-            "### 1. Interactive DROID Weight & Gold Threshold Simulator (15,741 Labeled Episodes)",
+            "### 1. Interactive DROID Weight & Tier 1 Threshold Simulator (15,741 Labeled Episodes)",
         )
     )
     subscores = assets["subscores"]
@@ -219,7 +219,7 @@ def _render_what_if_simulator(assets: dict[str, Any], t: Translator) -> None:
     base_w = WEIGHT_PRESETS[preset_key]
     with thr_col:
         gold_thr = st.slider(
-            t("Gold 质量门槛（分）", "Gold Score Threshold"),
+            t("一级质量门槛（分）", "Tier 1 Score Threshold"),
             min_value=65.0,
             max_value=92.0,
             value=80.0,
@@ -244,13 +244,13 @@ def _render_what_if_simulator(assets: dict[str, Any], t: Translator) -> None:
     res = compute_what_if_metrics(subscores, norm_w, gold_threshold=gold_thr)
 
     k1, k2, k3, k4, k5 = st.columns(5)
-    k1.metric(t("保留 Gold 轨迹", "Retained Gold"), f"{res['gold_episodes']:,}", f"{res['gold_pct']:.2f}%")
+    k1.metric(t("保留一级轨迹", "Retained Tier 1"), f"{res['gold_episodes']:,}", f"{res['gold_pct']:.2f}%")
     k2.metric(
-        t("Gold 组成功率", "Gold Success Rate"),
+        t("一级组成功率", "Tier 1 Success Rate"),
         f"{res['gold_success_rate']:.2f}%",
-        f"+{res['success_lift_pp']:.2f} pp vs " + t("非 Gold", "Non-Gold"),
+        f"+{res['success_lift_pp']:.2f} pp vs " + t("二、三级", "Tiers 2 and 3"),
     )
-    k3.metric(t("非 Gold 组成功率", "Non-Gold Success"), f"{res['non_gold_success_rate']:.2f}%")
+    k3.metric(t("二、三级组成功率", "Tiers 2 and 3 Success"), f"{res['non_gold_success_rate']:.2f}%")
     k4.metric(t("失败富集倍数", "Failure Enrichment"), f"{res['failure_enrichment_ratio']:.2f}×")
     k5.metric(
         t("人工复核 / 找回失败", "Review / Failures Caught"),
@@ -275,8 +275,8 @@ def _render_what_if_simulator(assets: dict[str, Any], t: Translator) -> None:
         if cat_cnt is not None and mismatch == 0:
             st.success(
                 t(
-                    f"**口径精准核验通过**：32 分区复算 + 两位小数舍入对齐后，默认配置下 DROID Gold 计数为 **{rnd_cnt:,} / {recon.get('episodes_total', 15741):,}**，与原看板目录（{cat_cnt:,}）偏差 **0 条**{ep_note}。",
-                    f"**Exact Catalog Reconciliation Verified**: With 32 shuffle partitions and Job 2 2-decimal rounding, default DROID Gold count is **{rnd_cnt:,} / {recon.get('episodes_total', 15741):,}**, matching the baseline catalog ({cat_cnt:,}) with **0 mismatches**{ep_note}.",
+                    f"**口径精准核验通过**：32 分区复算 + 两位小数舍入对齐后，默认配置下 DROID 一级轨迹数为 **{rnd_cnt:,} / {recon.get('episodes_total', 15741):,}**，与原看板目录（{cat_cnt:,}）偏差 **0 条**{ep_note}。",
+                    f"**Exact Catalog Reconciliation Verified**: With 32 shuffle partitions and Job 2 2-decimal rounding, default DROID Tier 1 count is **{rnd_cnt:,} / {recon.get('episodes_total', 15741):,}**, matching the baseline catalog ({cat_cnt:,}) with **0 mismatches**{ep_note}.",
                 )
             )
 
@@ -290,7 +290,7 @@ def _render_what_if_simulator(assets: dict[str, Any], t: Translator) -> None:
                     x=curve["threshold"],
                     y=curve["gold_success_rate"],
                     mode="lines+markers",
-                    name=t("Gold 成功率 (%)", "Gold Success (%)"),
+                    name=t("一级成功率 (%)", "Tier 1 Success (%)"),
                     line={"color": "#16a34a", "width": 2.5},
                 ),
                 secondary_y=False,
@@ -300,7 +300,7 @@ def _render_what_if_simulator(assets: dict[str, Any], t: Translator) -> None:
                     x=curve["threshold"],
                     y=curve["non_gold_success_rate"],
                     mode="lines+markers",
-                    name=t("非 Gold 成功率 (%)", "Non-Gold Success (%)"),
+                    name=t("二、三级成功率 (%)", "Tiers 2 and 3 Success (%)"),
                     line={"color": "#dc2626", "width": 2.5},
                 ),
                 secondary_y=False,
@@ -310,7 +310,7 @@ def _render_what_if_simulator(assets: dict[str, Any], t: Translator) -> None:
                     x=curve["threshold"],
                     y=curve["gold_pct"],
                     mode="lines+markers",
-                    name=t("Gold 保留率 (%)", "Gold Retention (%)"),
+                    name=t("一级保留率 (%)", "Tier 1 Retention (%)"),
                     line={"color": "#2563eb", "width": 2.0, "dash": "dash"},
                 ),
                 secondary_y=True,
@@ -319,7 +319,7 @@ def _render_what_if_simulator(assets: dict[str, Any], t: Translator) -> None:
             fig_thr.update_layout(
                 title=t("当前权重下的门槛权衡曲线", "Threshold Trade-Off Under Custom Weights"),
                 height=350,
-                xaxis_title=t("Gold 门槛分", "Gold Threshold"),
+                xaxis_title=t("一级门槛分", "Tier 1 Threshold"),
                 legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0.0},
             )
             fig_thr.update_yaxes(title_text=t("任务成功率 (%)", "Task Success Rate (%)"), secondary_y=False)
@@ -356,7 +356,7 @@ def _render_what_if_simulator(assets: dict[str, Any], t: Translator) -> None:
             fig_rev.update_layout(
                 title=t("人工复核工作量 vs 找回失败示范数", "Manual Review Workload vs Failures Caught"),
                 height=350,
-                xaxis_title=t("需人工复核的非 Gold 轨迹数", "Non-Gold Episodes to Review"),
+                xaxis_title=t("需人工复核的二、三级轨迹数", "Tiers 2 and 3 Episodes to Review"),
                 yaxis_title=t("找回的真实失败轨迹数", "Real Failures Captured"),
                 legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0.0},
             )
@@ -572,8 +572,8 @@ def render_tab6_stage5(repo_root: Path, t: Translator) -> None:
     )
     st.info(
         t(
-            "本页独立展示针对初版局限开展的 Stage 5 改进验证与第 7 套数据扩展；第 1–5 页严格保留六套基线（5,517,057 帧 / 21,679 条轨迹）口径不变。",
-            "This page showcases Stage 5 engineering optimizations, ablations, and the 7th-dataset VLA extension without altering the 6-dataset baseline (5,517,057 frames / 21,679 episodes) on Pages 1–5.",
+            "本页保留 Stage 5 的原始实验与 LIBERO-Plus 接入结果。调权仅模拟 DROID 的一级门槛，不影响第 1 页的八套质量统计和第 5 页的六套性能对照。",
+            "Stage 5 includes the original experiments and LIBERO-Plus results. Simulating the DROID Tier 1 cutoff does not affect the eight-dataset overview or the six-dataset benchmarks.",
         )
     )
 

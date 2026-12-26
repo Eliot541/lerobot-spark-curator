@@ -43,7 +43,7 @@ Job 2 reads every partition in its Silver directory. For a six-dataset rerun, us
 
 Page 7 compares all scored cable-routing episodes with those kept at an inclusive score cutoff. The default 80-point cutoff retains 1,306 of 1,647 episodes and 37,081 of 42,328 frames. The other 341 go to review. Use the optional short-episode rule to send every episode under 15 frames to review even at lower cutoffs. The two CSV downloads use the original `episode_index` and Spark tiers. No source rows are deleted.
 
-All 43 Reject episodes in this snapshot are short. Job 2 halves the integrity score and assigns zero duration points below the minimum length. Interpret the scores as screening signals, without inferring task failure. The first three state channels are an unverified position proxy. Only actions, timing and episode length contribute to the score.
+All 43 Tier 3 episodes in this snapshot are short. Job 2 halves the integrity score and assigns zero duration points below the minimum length. Interpret the scores as screening signals, without inferring task failure. The first three state channels are an unverified position proxy. Only actions, timing and episode length contribute to the score.
 
 The [source snapshot](https://huggingface.co/datasets/lerobot/berkeley_cable_routing/tree/20a7774a714a5daf56b220e01635425f2cb9745b) is available on the VM under `/srv/lerobot/v1/raw/berkeley_cable_routing`. The dashboard reads the committed episode scores and summary in `outputs/cable_screening/` without starting Spark. Job 7 validates the input and runs Job 1 and Job 2 in isolation. To reproduce in a development checkout, run one of the following workflows.
 
@@ -77,6 +77,23 @@ Generate the four 300 DPI PNG and vector PDF figures with `uv run --no-project -
 ## Interactive 3D Dashboard & Live Demo
 
 Use Streamlit 1.53.0 or later for stretch-width tables and bilingual widget state. Upgrade existing environments with `python -m pip install -r requirements.txt`.
+
+Page 1 combines eight datasets with 7,797,421 frames and 37,673 episodes. Its filter updates the totals, frame funnel, quality charts and per-dataset table together. Clearing the filter restores all eight. Page 5 preserves the original six-dataset Spark benchmark (5,517,057 frames, 21,679 episodes, 4 experiments, 66 trials). The 3D and MLlib views also use the original six datasets. DROID simulations and cable screening stay local to their own pages.
+
+| Dashboard tier | Episode score | Episodes | Spark value |
+| --- | --- | ---: | --- |
+| 一级 / Tier 1 (best) | ≥ 80 | 35,861 | `Gold` |
+| 二级 / Tier 2 | ≥ 60 and < 80 | 1,717 | `Silver` |
+| 三级 / Tier 3 | < 60 | 95 | `Reject` |
+
+The frame funnel follows the processing stages from raw (三级) through cleaned (二级) to curated (一级). Only the last step filters to frames from Tier 1 episodes. Spark storage paths, exported scores and historical experiment files retain their original identifiers.
+
+The overview reads the compact scores in `outputs/overview/episodes_1_7.csv.gz` and the Job 7 report in `outputs/cable_screening/`. Rebuild the compact file after updating the six-dataset Job 2 results or LIBERO-Plus. This runs the existing ETL and scoring jobs for LIBERO-Plus in temporary storage and validates the frame counts against the published reports before replacing the file.
+
+```bash
+python -m dashboard.prepare_overview --raw-dir /srv/lerobot/v1/raw
+# To use a complete cached six-dataset catalog, add --baseline data/dashboard_cache/episode_catalog.parquet
+```
 
 The 7-page Streamlit + Plotly dashboard (`dashboard/app.py`) supports both the full Silver/Gold data lake on the VM and a compact real-data showcase cache (`data/dashboard_cache/`) for instant local exploration:
 

@@ -102,13 +102,13 @@ def render_cable_screening(repo_root: Path, t: Translator) -> None:
     totals = report["tier_counts"]
     st.caption(
         f"Berkeley Cable Routing · {report['fps']} Hz　|　"
-        + "　·　".join(f"{tier} {totals.get(tier, 0):,}" for tier in ("Gold", "Silver", "Reject"))
+        + "　·　".join(f"{t.label(tier)} {totals.get(tier, 0):,}" for tier in ("Gold", "Silver", "Reject"))
         + t("　|　仅筛选本页数据，原始等级保持不变。", "　|　Filters apply only here. Original tiers stay fixed.")
     )
     score_col, short_col = st.columns([3, 2], vertical_alignment="center")
     with score_col:
         threshold = st.slider(
-            t(f"最低保留分（含边界，Gold 起点为 {default:g} 分）", f"Minimum score, inclusive (Gold starts at {default:g})"),
+            t(f"最低保留分（含边界，一级起点为 {default:g} 分）", f"Minimum score, inclusive (Tier 1 starts at {default:g})"),
             0.0, 100.0, float(default), 1.0, key="cable_threshold",
         )
     with short_col:

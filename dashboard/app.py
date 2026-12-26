@@ -2,7 +2,7 @@
 
 Pages:
 1. Data Panorama & Curation Overview
-2. 3D Robot Trajectory Cleaning Comparison (Gold vs Silver/Reject)
+2. 3D Robot Trajectory Cleaning Comparison (Tier 1 vs Tiers 2 and 3)
 3. Workspace Distribution & Spark MLlib Clustering/Classification Insights
 4. Real-Time Telemetry Monitoring & Anomaly Alerting (Structured Streaming)
 5. Spark System Performance Benchmark & Spark UI Gallery (4 Experiments)
@@ -38,6 +38,7 @@ from dashboard.data_loader import (
     load_stream_metrics,
 )
 from dashboard.i18n import Translator
+from dashboard.overview import TIERS, load_overview, summarize
 from dashboard.stage5_panel import render_tab6_stage5
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -64,8 +65,6 @@ def _tier_colors(t: Translator) -> dict[str, str]:
 @st.cache_data(show_spinner=False)
 def _cached_static_reports() -> dict[str, Any]:
     return {
-        "funnel": load_json_safe(PATHS.outputs_dir / "cleaning_funnel.json"),
-        "quality": load_json_safe(PATHS.outputs_dir / "quality_summary.json"),
         "mllib": load_json_safe(PATHS.outputs_dir / "mllib_report.json"),
         "k_sweep": load_csv_safe(PATHS.outputs_dir / "mllib_kmeans_k_sweep.csv"),
         "cluster_profiles": load_csv_safe(PATHS.outputs_dir / "mllib_cluster_profiles.csv"),
@@ -73,6 +72,11 @@ def _cached_static_reports() -> dict[str, Any]:
         "stream_progress": load_csv_safe(PATHS.outputs_dir / "streaming_progress.csv"),
         "benchmarks": load_all_benchmarks(PATHS),
     }
+
+
+@st.cache_data(show_spinner=False)
+def _cached_overview() -> tuple[pd.DataFrame, dict[str, int]]:
+    return load_overview(PATHS.outputs_dir)
 
 
 @st.cache_data(show_spinner=False)
@@ -272,52 +276,51 @@ def build_waveform_figure(traj_df: pd.DataFrame, title: str, *, t: Translator = 
 
 
 def render_tab1_overview(
-    reports: dict[str, Any], catalog_df: pd.DataFrame, selected_datasets: list[str], t: Translator
+    episodes: pd.DataFrame, raw_frames: dict[str, int], selected_datasets: list[str], t: Translator
 ) -> None:
-    st.subheader(
-        t(
-            "数据概览与清洗流程（青铜层 → 白银层 → 黄金层）",
-            "Data Panorama & Bronze -> Silver -> Gold Curation Overview",
-        )
-    )
-    funnel = reports["funnel"]
-    quality = reports["quality"]
+    if episodes.empty:
+        st.error(t("概览数据缺失或不一致，请重新生成八套数据的评分汇总。",
+                   "Overview scores are missing or inconsistent. Rebuild the eight-dataset overview."))
+        return
+    catalog_df = episodes[episodes.dataset_name.isin(selected_datasets)] if selected_datasets else episodes
+    summary = summarize(catalog_df)
+    total_frames = sum(raw_frames[name] for name in summary.dataset_name)
+    total_eps = len(catalog_df)
+    counts = catalog_df.quality_tier.value_counts().reindex(TIERS, fill_value=0)
+    curated_gold_frames = catalog_df.loc[catalog_df.quality_tier == "Gold", "ep_len"].sum()
+    idle_frames = catalog_df.idle_frames.sum()
+    spike_frames = catalog_df.spike_frames.sum()
 
-    total_frames = funnel.get("total_raw_frames", 0)
-    total_eps = quality.get("total_episodes", 0)
-    gold_eps = quality.get("gold_episodes", 0)
-    gold_pct = quality.get("gold_episode_pct", 0.0)
-    idle_frames = funnel.get("total_idle_frames", 0)
-    spike_frames = funnel.get("total_spike_frames", 0)
-
+    st.subheader(t(f"数据概览与质量分析 · {len(summary)} 套数据集",
+                   f"Overview and quality analysis · {len(summary)} datasets"))
+    st.caption(t(
+        "一级最好（≥ 80 分）　·　二级（60 分至不足 80 分）　·　三级（< 60 分）。侧栏筛选仅影响本页，清空选择可查看全部数据。",
+        "Tier 1 is best (≥ 80) · Tier 2 (60 to < 80) · Tier 3 (< 60). The sidebar filter applies only here. Clear it to show all datasets.",
+    ))
     c1, c2, c3, c4, c5 = st.columns(5)
-    c1.metric(t("原始总帧数", "Total Frames (Bronze)"), f"{total_frames:,}")
-    c2.metric(t("轨迹总数", "Total Episodes"), f"{total_eps:,}")
-    c3.metric(t("金级轨迹数", "Gold Tier Episodes"), f"{gold_eps:,}", f"{gold_pct:.1f}%")
-    c4.metric(
-        t("空闲帧数", "Idle Frames Flagged"), f"{idle_frames:,}", f"{idle_frames * 100.0 / max(total_frames, 1):.2f}%"
-    )
-    c5.metric(
-        t("加加速度尖峰帧数", "Jerk Spikes Flagged"),
-        f"{spike_frames:,}",
-        f"{spike_frames * 100.0 / max(total_frames, 1):.2f}%",
-    )
+    c1.metric(t("原始总帧数", "Raw frames"), f"{total_frames:,}")
+    c2.metric(t("轨迹总数", "Total episodes"), f"{total_eps:,}")
+    c3.metric(t("一级轨迹数", "Tier 1 episodes"), f"{counts['Gold']:,}",
+              f"{counts['Gold'] / total_eps:.2%}", delta_color="off")
+    c4.metric(t("空闲帧数", "Idle frames"), f"{idle_frames:,}",
+              f"{idle_frames / catalog_df.ep_len.sum():.2%}", delta_color="off")
+    c5.metric(t("加加速度尖峰帧数", "Jerk spikes"), f"{spike_frames:,}",
+              f"{spike_frames / catalog_df.ep_len.sum():.2%}", delta_color="off")
 
     col_left, col_right = st.columns([1.15, 1.0])
 
     with col_left:
         # Curation funnel across frames
-        curated_gold_frames = quality.get("exported_gold_frames", 0)
         funnel_df = pd.DataFrame(
             {
                 "Stage": [
-                    t("1. 已加载原始帧", "1. Bronze Raw Loaded"),
-                    t("2. 完整性校验与去重", "2. Integrity & Dedup (Silver)"),
-                    t("3. 金级精选帧", "3. Gold Tier Curated Frames"),
+                    t("三级 · 原始帧", "Tier 3 · Raw frames"),
+                    t("二级 · 清洗后帧", "Tier 2 · Cleaned frames"),
+                    t("一级 · 精选帧", "Tier 1 · Curated frames"),
                 ],
                 "Frames": [
                     total_frames,
-                    funnel.get("total_silver_frames", total_frames),
+                    catalog_df.ep_len.sum(),
                     curated_gold_frames,
                 ],
             }
@@ -334,16 +337,7 @@ def render_tab1_overview(
         st.plotly_chart(fig_funnel, width="stretch")
 
     with col_right:
-        tier_df = pd.DataFrame(
-            {
-                "Tier": ["Gold", "Silver", "Reject"],
-                "Episodes": [
-                    quality.get("gold_episodes", 0),
-                    quality.get("silver_episodes", 0),
-                    quality.get("reject_episodes", 0),
-                ],
-            }
-        )
+        tier_df = pd.DataFrame({"Tier": TIERS, "Episodes": counts.to_numpy()})
         fig_pie = px.pie(
             t.categories(tier_df, "Tier"),
             labels=t.labels,
@@ -361,81 +355,72 @@ def render_tab1_overview(
         fig_pie.update_layout(height=360, margin={"l": 10, "r": 10, "t": 40, "b": 10})
         st.plotly_chart(fig_pie, width="stretch")
 
-    # Per-dataset summary bar + score histogram
-    ds_rows = pd.DataFrame(quality.get("datasets", []))
-    if not ds_rows.empty:
-        filtered_ds = ds_rows[ds_rows["dataset_name"].isin(selected_datasets)] if selected_datasets else ds_rows
-        col_a, col_b = st.columns(2)
-        with col_a:
-            melted = filtered_ds.melt(
-                id_vars=["dataset_name"],
-                value_vars=["gold_episode_pct", "silver_episode_pct", "reject_episode_pct"],
-                var_name="Tier",
-                value_name="Percentage",
-            )
-            melted["Tier"] = melted["Tier"].map(
-                {"gold_episode_pct": "Gold", "silver_episode_pct": "Silver", "reject_episode_pct": "Reject"}
-            )
-            fig_stack = px.bar(
-                t.categories(melted, "Tier"),
-                labels=t.labels,
-                x="dataset_name",
-                y="Percentage",
-                color="Tier",
-                color_discrete_map=_tier_colors(t),
-                barmode="stack",
-                title=t("各数据集的质量等级占比 (%)", "Quality Tier Share by Dataset (%)"),
-            )
-            fig_stack.update_layout(height=360, xaxis_title="", yaxis_title=t("占比 (%)", "Share (%)"))
-            st.plotly_chart(fig_stack, width="stretch")
+    st.caption(t(
+        "漏斗按处理阶段统计帧数，一级精选帧来自评分达到 80 分的轨迹。质量分布按轨迹计数，每条轨迹只计入一个等级。",
+        "The funnel counts frames at each step. Curated frames come from episodes scoring at least 80. Each episode belongs to exactly one quality tier.",
+    ))
+    col_a, col_b = st.columns(2)
+    with col_a:
+        melted = summary.melt(
+            id_vars=["dataset_name"],
+            value_vars=["gold_episode_pct", "silver_episode_pct", "reject_episode_pct"],
+            var_name="Tier",
+            value_name="Percentage",
+        )
+        melted["Tier"] = melted["Tier"].map(
+            {"gold_episode_pct": "Gold", "silver_episode_pct": "Silver", "reject_episode_pct": "Reject"}
+        )
+        fig_stack = px.bar(
+            t.categories(melted, "Tier"),
+            labels=t.labels,
+            y="dataset_name",
+            x="Percentage",
+            orientation="h",
+            color="Tier",
+            color_discrete_map=_tier_colors(t),
+            barmode="stack",
+            title=t("各数据集的质量等级占比 (%)", "Quality Tier Share by Dataset (%)"),
+        )
+        fig_stack.update_layout(height=380, yaxis_title="", xaxis_title=t("占比 (%)", "Share (%)"))
+        st.plotly_chart(fig_stack, width="stretch")
 
-        with col_b:
-            if not catalog_df.empty:
-                sub_cat = (
-                    catalog_df[catalog_df["dataset_name"].isin(selected_datasets)] if selected_datasets else catalog_df
-                )
-                fig_hist = px.histogram(
-                    t.categories(sub_cat, "quality_tier"),
-                    labels=t.labels,
-                    x="quality_score",
-                    color="quality_tier",
-                    nbins=40,
-                    color_discrete_map=_tier_colors(t),
-                    title=t("轨迹质量评分分布（0–100）", "Episode Quality Score Distribution (0–100)"),
-                )
-                fig_hist.update_traces(
-                    hovertemplate=(
-                        "%{fullData.name}<br>"
-                        + t.label("quality_score")
-                        + " %{x}<br>"
-                        + t.label("Episodes")
-                        + " %{y}<extra></extra>"
-                    )
-                )
-                fig_hist.add_vline(
-                    x=80, line_dash="dash", line_color="#16a34a", annotation_text=t("金级 (80)", "Gold (80)")
-                )
-                fig_hist.add_vline(
-                    x=60, line_dash="dash", line_color="#dc2626", annotation_text=t("淘汰 (60)", "Reject (60)")
-                )
-                fig_hist.update_layout(
-                    height=360, xaxis_title=t("质量评分", "Quality Score"), yaxis_title=t.label("Episodes")
-                )
-                st.plotly_chart(fig_hist, width="stretch")
+    with col_b:
+        fig_hist = px.histogram(
+            t.categories(catalog_df, "quality_tier"),
+            labels=t.labels,
+            x="quality_score",
+            color="quality_tier",
+            nbins=40,
+            color_discrete_map=_tier_colors(t),
+            title=t("轨迹质量评分分布（0–100）", "Episode Quality Score Distribution (0–100)"),
+        )
+        fig_hist.update_xaxes(range=[0, 100])
+        fig_hist.update_traces(
+            hovertemplate=(
+                "%{fullData.name}<br>"
+                + t.label("quality_score")
+                + " %{x}<br>"
+                + t.label("Episodes")
+                + " %{y}<extra></extra>"
+            )
+        )
+        fig_hist.add_vline(
+            x=80, line_dash="dash", line_color="#16a34a", annotation_text=t("一级 ≥ 80", "Tier 1 ≥ 80")
+        )
+        fig_hist.add_vline(
+            x=60, line_dash="dash", line_color="#dc2626", annotation_text=t("二级 ≥ 60", "Tier 2 ≥ 60")
+        )
+        fig_hist.update_layout(
+            height=380, xaxis_title=t("质量评分", "Quality Score"), yaxis_title=t.label("Episodes")
+        )
+        st.plotly_chart(fig_hist, width="stretch")
 
-        st.markdown(t("#### 各数据集的质量与运动学指标", "#### Dataset-Level Quality & Kinematic Summary"))
-        display_cols = [
-            "dataset_name",
-            "total_episodes",
-            "total_frames",
-            "gold_episode_pct",
-            "silver_episode_pct",
-            "reject_episode_pct",
-            "mean_quality_score",
-            "mean_idle_ratio",
-            "mean_spike_ratio",
-        ]
-        st.dataframe(t.table(filtered_ds.filter(items=display_cols)), width="stretch", hide_index=True)
+    st.markdown(t("#### 各数据集的质量与运动学指标", "#### Dataset quality and kinematics"))
+    table = summary.copy()
+    for flag in ("idle", "spike"):
+        col = f"mean_{flag}_ratio"
+        table[col] = table[col].map("{:.2%}".format)
+    st.dataframe(t.table(table.round(2)), width="stretch", hide_index=True)
 
     # Highlight DROID real-world success validation
     if not catalog_df.empty:
@@ -470,7 +455,7 @@ def render_tab2_3d_comparison(catalog_df: pd.DataFrame, t: Translator) -> None:
     st.subheader(
         t(
             "末端执行器三维轨迹对比",
-            "Interactive 3D End-Effector Trajectory Cleaning Comparison (Gold vs Silver/Reject)",
+            "Interactive 3D End-Effector Trajectory Cleaning Comparison (Tier 1 vs Tiers 2 and 3)",
         )
     )
     if catalog_df.empty:
@@ -483,7 +468,7 @@ def render_tab2_3d_comparison(catalog_df: pd.DataFrame, t: Translator) -> None:
         return
 
     all_datasets = sorted(catalog_df["dataset_name"].unique().tolist())
-    # Default to a 3D dataset with clear Gold vs Silver/Reject contrast
+    # Default to a 3D dataset with clear Tier 1 vs Tiers 2 and 3 contrast
     default_ds = "droid_1_0_1" if "droid_1_0_1" in all_datasets else all_datasets[0]
 
     ctrl1, ctrl2 = st.columns([2, 1])
@@ -691,7 +676,7 @@ def render_tab3_mllib(reports: dict[str, Any], catalog_df: pd.DataFrame, t: Tran
     st.markdown(
         t("#### 监督分类 · 逻辑回归与随机森林", "#### Supervised Classification: Logistic Regression vs Random Forest")
     )
-    st.caption(t("非金级识别拟合评分规则，DROID 成败预测使用原始标签。此处展示原实验，标准化和类别权重使用了全样本统计。", "Non-Gold models fit the scoring rule. DROID uses task outcomes. Original runs used full-sample scaling and class counts."))
+    st.caption(t("二、三级轨迹识别拟合评分规则，DROID 成败预测使用原始标签。此处展示原实验，标准化和类别权重使用了全样本统计。", "Tier 2 and 3 classifiers fit the scoring rule. DROID uses task outcomes. Original runs used full-sample scaling and class counts."))
     if not cls_metrics.empty:
         task_names = cls_metrics["task"].unique().tolist()
         selected_task = st.selectbox(
@@ -935,8 +920,8 @@ def render_tab4_streaming(reports: dict[str, Any], t: Translator) -> None:
 def render_tab5_benchmarks(reports: dict[str, Any], t: Translator) -> None:
     st.subheader(
         t(
-            "Spark 系统性能基准（4 组实验，每种配置重复 3 次，共 66 次测试）",
-            "Spark System Performance Benchmarks (4 Experiments × 3 Repeats = 66 Trials)",
+            "Spark 性能独立对照 · 原六套数据集",
+            "Independent Spark benchmarks · Original six datasets",
         )
     )
     b = reports["benchmarks"]
@@ -1177,6 +1162,10 @@ def main() -> None:
 
     reports = _cached_static_reports()
     catalog_df = _cached_episode_catalog()
+    try:
+        overview, raw_frames = _cached_overview()
+    except (OSError, KeyError, ValueError, AttributeError):
+        overview, raw_frames = pd.DataFrame(), {}
 
     with st.sidebar:
         language = st.radio(
@@ -1193,7 +1182,7 @@ def main() -> None:
         st.markdown(t("**数据来源**　", "**Data Source Mode:** ") + f"`{t.label(PATHS.data_mode_label())}`")
         st.divider()
 
-        all_ds = sorted(catalog_df["dataset_name"].unique().tolist()) if not catalog_df.empty else []
+        all_ds = sorted(raw_frames)
         selected_ds = st.multiselect(
             t("概览数据集筛选", "Overview Dataset Filter"),
             all_ds,
@@ -1203,26 +1192,19 @@ def main() -> None:
         )
 
         st.divider()
-        st.markdown(
-            t(
-                "**数据处理概况（六套基线与扩展）**\n"
-                "- **青铜层 → 白银层**　5,517,057 帧\n"
-                "- **已评分轨迹**　21,679 条轨迹\n"
-                "- **MLlib**　K-Means（K=5）、逻辑回归和随机森林\n"
-                "- **流处理**　窗口 2 秒，每秒滑动一次\n"
-                "- **性能基准**　4 组实验，共 66 次测试\n"
-                "- **Stage 5 扩展**　4 项优化闭环 + LIBERO-Plus（+224 万帧）\n"
-                "- **第 8 套数据**　线缆轨迹筛选（第 7 页）",
-                "**Six-dataset baseline and extensions**\n"
-                "- **Bronze -> Silver:** 5,517,057 frames\n"
-                "- **Scored episodes:** 21,679 episodes\n"
-                "- **MLlib:** K-Means (K=5) + LR/RF\n"
-                "- **Streaming:** 2s/1s sliding window\n"
-                "- **Benchmarks:** 4 groups (66 trials)\n"
-                "- **Stage 5 Extensions:** 4 opt loops + LIBERO-Plus (+2.24M frames)\n"
-                "- **Dataset 8:** Cable screening (page 7)",
-            )
-        )
+        if all_ds:
+            st.markdown(t(
+                f"**概览与质量分析 · 全部 {len(all_ds)} 套**\n"
+                f"- {sum(raw_frames.values()):,} 帧，{len(overview):,} 条轨迹\n"
+                "- 一级最好，二级次之，三级最低",
+                f"**Overview · All {len(all_ds)} datasets**\n"
+                f"- {sum(raw_frames.values()):,} frames, {len(overview):,} episodes\n"
+                "- Tier 1 is best, Tier 3 is lowest",
+            ))
+        st.markdown(t(
+            "**独立性能对照 · 原六套**\n- 5,517,057 帧，21,679 条轨迹\n- 第 5 页 · 4 组实验，共 66 次测试",
+            "**Independent benchmark · Original six datasets**\n- 5,517,057 frames, 21,679 episodes\n- Page 5 · 4 experiments, 66 trials",
+        ))
 
     st.title(
         t(
@@ -1232,25 +1214,31 @@ def main() -> None:
     )
 
     titles = [
-        t("1. 数据概览", "1. Data Panorama"),
+        t("1. 数据概览与质量", "1. Overview & Quality"),
         t("2. 三维轨迹对比", "2. 3D Trajectory Comparison"),
         t("3. MLlib 与工作空间分析", "3. MLlib & Workspace Insights"),
         t("4. 实时监测与告警", "4. Real-Time Telemetry Alerts"),
-        t("5. Spark 性能与界面", "5. Spark Benchmarks & UI"),
+        t("5. 六套性能对照", "5. Six-Dataset Benchmarks"),
         t("6. Stage 5 改进验证与调权", "6. Stage 5 Validation & Tuning"),
         t("7. 线缆轨迹筛选", "7. Cable Screening"),
     ]
     tab1, tab2, tab3, tab4, tab5, tab6, tab7 = _translated_tabs(titles)
 
     with tab1:
-        render_tab1_overview(reports, catalog_df, selected_ds, t)
+        render_tab1_overview(overview, raw_frames, selected_ds, t)
     with tab2:
+        st.caption(t("本页使用原六套数据集，不受概览筛选影响。", "This page uses the original six datasets independently of the overview filter."))
         render_tab2_3d_comparison(catalog_df, t)
     with tab3:
+        st.caption(t("本页使用原六套数据集，不受概览筛选影响。", "This page uses the original six datasets independently of the overview filter."))
         render_tab3_mllib(reports, catalog_df, t)
     with tab4:
         render_tab4_streaming(reports, t)
     with tab5:
+        st.info(t(
+            "原六套数据共 5,517,057 帧、21,679 条轨迹。保留原 4 组实验、66 次测试结果，不含 LIBERO-Plus 和线缆数据，不受概览筛选影响。",
+            "The original six datasets contain 5,517,057 frames and 21,679 episodes. These 4 experiments (66 trials) exclude LIBERO-Plus and cable routing and ignore the overview filter.",
+        ))
         render_tab5_benchmarks(reports, t)
     with tab6:
         render_tab6_stage5(REPO_ROOT, t)
