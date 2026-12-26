@@ -27,6 +27,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from statistics import mean
 
+import numpy as np
 from pyspark.sql import functions as F
 
 from src.benchmarks.bench_streaming_latency import summarize_batches
@@ -408,11 +409,202 @@ def run_watermark_verification(spark, args, work: Path) -> None:
     )
 
 
+# ---------------------------------------------------------------------------
+# Experiment 3C: Sustained Stability & High-Percentile (P50/P95/P99) Drift
+# ---------------------------------------------------------------------------
+
+def _run_sustained_trial(
+    spark,
+    args,
+    templates: list[str],
+    rate: int,
+    root: Path,
+) -> tuple[dict, list[dict]]:
+    """Run a sustained streaming trial recording exact per-batch elapsed time and Spark state rows."""
+    interval = args.file_interval_ms / 1000.0
+    batch_frames = max(1, round(rate * interval))
+    n_files = args.sustained_files
+    expected = batch_frames * n_files
+    ingress = root / "input"
+    metrics_dir = root / "metrics"
+    alerts_dir = root / "alerts"
+    ckpt_dir = root / "checkpoint"
+    for d in (ingress, metrics_dir, alerts_dir, ckpt_dir):
+        d.mkdir(parents=True, exist_ok=True)
+    cfg = load_yaml(args.thresholds_config)["streaming"]
+    label = f"Sustained {rate} rows/s ({n_files} files)"
+    spark.sparkContext.setJobGroup(label, label)
+
+    raw_stream = (
+        spark.readStream.schema(TELEMETRY_SCHEMA)
+        .option("maxFilesPerTrigger", str(args.max_files_per_trigger))
+        .json(str(ingress))
+    )
+    monitored_df = build_monitoring_query_df(raw_stream, cfg)
+
+    def _sink_batch(batch_df, batch_id: int) -> None:
+        cached = batch_df.withColumn("batch_id", F.lit(int(batch_id))).cache()
+        try:
+            if cached.count() == 0:
+                return
+            cached.write.mode("append").parquet(str(metrics_dir))
+            alerts_df = cached.filter(F.col("alert_level") != F.lit("NORMAL"))
+            if alerts_df.count() > 0:
+                alerts_df.write.mode("append").parquet(str(alerts_dir))
+        finally:
+            cached.unpersist()
+
+    progress_by_id: dict[int, dict] = {}
+    state_by_id: dict[int, int] = {}
+
+    def _poll_progress(q) -> None:
+        for p in q.recentProgress:
+            bid = int(p.get("batchId", -1))
+            if bid < 0:
+                continue
+            n_in = int(p.get("numInputRows") or 0)
+            sops = p.get("stateOperators") or []
+            s_rows = sum(int(s.get("numRowsTotal") or 0) for s in sops)
+            if n_in > 0 or bid not in progress_by_id:
+                dur = p.get("durationMs") or {}
+                progress_by_id[bid] = {
+                    "batch_id": bid,
+                    "timestamp": p.get("timestamp", ""),
+                    "num_input_rows": n_in,
+                    "input_rows_per_sec": float(p.get("inputRowsPerSecond") or 0.0),
+                    "processed_rows_per_sec": float(p.get("processedRowsPerSecond") or 0.0),
+                    "batch_duration_ms": int(p.get("batchDuration") or dur.get("triggerExecution") or 0),
+                    "trigger_execution_ms": int(dur.get("triggerExecution") or 0),
+                }
+                state_by_id[bid] = s_rows
+
+    query = (
+        monitored_df.writeStream.outputMode("update")
+        .option("checkpointLocation", str(ckpt_dir))
+        .foreachBatch(_sink_batch)
+        .trigger(processingTime="1 second")
+        .queryName(f"sustained-{rate}")
+        .start()
+    )
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        def feed():
+            deadline = time.monotonic() + 30
+            while not query.isActive:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Streaming query did not activate")
+                time.sleep(0.1)
+            return _fast_replay(templates, ingress, batch_frames, n_files, interval)
+
+        producer = executor.submit(feed)
+        t0 = time.perf_counter()
+        try:
+            while query.isActive and (time.perf_counter() - t0) < args.sustained_drain_timeout:
+                _poll_progress(query)
+                consumed = sum(r["num_input_rows"] for r in progress_by_id.values())
+                if consumed >= expected:
+                    break
+                time.sleep(0.25)
+            query.stop()
+            query.awaitTermination(timeout=15)
+        finally:
+            _poll_progress(query)
+            if query.isActive:
+                query.stop()
+        published = producer.result()
+
+    prog_rows = [progress_by_id[k] for k in sorted(progress_by_id.keys())]
+    total_consumed = sum(r["num_input_rows"] for r in prog_rows)
+    batches = summarize_batches(prog_rows, published, batch_frames, rate, 1)
+    t_pub_start = published[0]
+    t_pub_end = published[-1]
+
+    enriched_batches: list[dict] = []
+    for idx, b in enumerate(batches):
+        bid = int(b["batch_id"])
+        start_ts = datetime.fromisoformat(str(b["timestamp"]).replace("Z", "+00:00")).timestamp()
+        completion_ts = start_ts + float(b["batch_duration_ms"]) / 1000.0
+        elapsed_from_start_s = round(max(0.0, completion_ts - t_pub_start), 3)
+        enriched = dict(b)
+        enriched["batch_seq"] = idx + 1
+        enriched["elapsed_from_start_s"] = elapsed_from_start_s
+        enriched["state_rows_total"] = state_by_id.get(bid, 0)
+        enriched["phase"] = "steady_publish" if completion_ts <= t_pub_end else "post_publish_drain"
+        enriched_batches.append(enriched)
+
+    d2c_arr = np.array([float(b["delivery_to_completion_ms"]) for b in enriched_batches], dtype=np.float64)
+    batch_ms_arr = np.array([float(b["batch_duration_ms"]) for b in enriched_batches], dtype=np.float64)
+    state_arr = np.array([int(b["state_rows_total"]) for b in enriched_batches], dtype=np.int64)
+    mid = max(1, len(enriched_batches) // 2)
+    first_half_ms = float(np.mean(d2c_arr[:mid]))
+    second_half_ms = float(np.mean(d2c_arr[mid:])) if len(d2c_arr) > mid else first_half_ms
+    total_batch_ms = max(float(np.sum(batch_ms_arr)), 1.0)
+
+    summary = {
+        "target_rows_per_s": rate,
+        "publish_files": n_files,
+        "publish_duration_s": round(t_pub_end - t_pub_start, 2),
+        "published_rows": expected,
+        "consumed_rows": int(total_consumed),
+        "non_empty_batches": len(enriched_batches),
+        "producer_rows_per_s": round((expected - batch_frames) / max(t_pub_end - t_pub_start, 1e-6), 1),
+        "spark_processed_rows_per_s": round(expected * 1000.0 / total_batch_ms, 1),
+        "batch_duration_p50_ms": round(float(np.percentile(batch_ms_arr, 50)), 1),
+        "batch_duration_p95_ms": round(float(np.percentile(batch_ms_arr, 95)), 1),
+        "d2c_mean_ms": round(float(np.mean(d2c_arr)), 1),
+        "d2c_p50_ms": round(float(np.percentile(d2c_arr, 50)), 1),
+        "d2c_p95_ms": round(float(np.percentile(d2c_arr, 95)), 1),
+        "d2c_p99_ms": round(float(np.percentile(d2c_arr, 99)), 1),
+        "d2c_max_ms": round(float(np.max(d2c_arr)), 1),
+        "first_half_d2c_mean_ms": round(first_half_ms, 1),
+        "second_half_d2c_mean_ms": round(second_half_ms, 1),
+        "latency_drift_ratio": round(second_half_ms / max(first_half_ms, 1e-6), 3),
+        "peak_backlog_files": int(max(b["backlog_files_at_completion"] for b in enriched_batches)),
+        "drain_s": round(float(enriched_batches[-1]["elapsed_after_last_publish_s"]), 2),
+        "mean_state_rows": round(float(np.mean(state_arr)), 1),
+        "peak_state_rows": int(np.max(state_arr)),
+    }
+    return summary, enriched_batches
+
+
+def run_sustained_stability(spark, args, work: Path) -> None:
+    pool = load_replay_pool(args.silver_dir, ["stanford_hydra_dataset", "berkeley_autolab_ur5"])
+    templates = _prebuild_json_templates(pool, args.seed)
+    sus_root = work / "sustained"
+    sus_root.mkdir(parents=True)
+
+    # Thorough JVM + Catalyst + stateful Parquet sink warm-up before timed sustained trials
+    warmup_args = argparse.Namespace(**{**vars(args), "sustained_files": 20})
+    _run_sustained_trial(spark, warmup_args, templates, min(args.sustained_rates), sus_root / "warmup")
+    shutil.rmtree(sus_root / "warmup", ignore_errors=True)
+
+    summaries: list[dict] = []
+    all_batches: list[dict] = []
+    for rate in args.sustained_rates:
+        run_dir = sus_root / f"sus-{rate}"
+        summary, batches = _run_sustained_trial(spark, args, templates, rate, run_dir)
+        shutil.rmtree(run_dir, ignore_errors=True)
+        summaries.append(summary)
+        all_batches.extend(batches)
+        print(
+            f"[SUSTAINED {rate:>6}/s] pub={summary['publish_duration_s']}s rows={summary['consumed_rows']}/{summary['published_rows']} "
+            f"| d2c P50={summary['d2c_p50_ms']:.0f}ms P95={summary['d2c_p95_ms']:.0f}ms P99={summary['d2c_p99_ms']:.0f}ms "
+            f"| drift={summary['latency_drift_ratio']:.2f}x | backlog={summary['peak_backlog_files']} "
+            f"| drain={summary['drain_s']:.2f}s | peak_state={summary['peak_state_rows']}",
+            flush=True,
+        )
+        write_csv(args.output_dir / "streaming_sustained_summary.csv", summaries)
+        write_csv(args.output_dir / "streaming_sustained_batches.csv", all_batches)
+
+
 def main():
     cli = parser(__doc__)
     cli.set_defaults(output_dir=Path("outputs/stage5_extensions"), shuffle_partitions=4, driver_memory="6g")
-    cli.add_argument("--mode", choices=("saturation", "watermark", "all"), default="all")
+    cli.add_argument("--mode", choices=("saturation", "watermark", "sustained", "all"), default="all")
     cli.add_argument("--rates", type=int_list, default=[5000, 25000, 75000, 150000])
+    cli.add_argument("--sustained-rates", type=int_list, default=[25000, 120000])
+    cli.add_argument("--sustained-files", type=positive_int, default=100)
+    cli.add_argument("--sustained-drain-timeout", type=positive_int, default=300)
     cli.add_argument("--watermarks", type=int_list, default=[2, 5, 10])
     cli.add_argument("--wm-events-per-batch", type=positive_int, default=100)
     cli.add_argument("--file-interval-ms", type=positive_int, default=500)
@@ -429,6 +621,8 @@ def main():
                 run_watermark_verification(spark, args, Path(work))
             if args.mode in ("saturation", "all"):
                 run_saturation_benchmark(spark, args, Path(work))
+            if args.mode == "sustained":
+                run_sustained_stability(spark, args, Path(work))
     finally:
         spark.stop()
 

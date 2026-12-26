@@ -1,0 +1,22 @@
+{
+  "application_id": "local-1798273976326",
+  "spark_version": "3.5.10",
+  "platform": "Linux-6.8.0-1077-gcp-x86_64-with-glibc2.35",
+  "options": {
+    "output_dir": "outputs/stage5_extensions",
+    "work_dir": "work",
+    "silver_dir": "silver",
+    "repeats": 3,
+    "seed": 42,
+    "master": "local[4]",
+    "driver_memory": "6g",
+    "shuffle_partitions": 16,
+    "ui_port": 4041,
+    "mode": "total_cost",
+    "frames": 1000000,
+    "write_partitions": 16,
+    "num_buckets": 16,
+    "dataset": "taco_play"
+  },
+  "adaptive_execution": false
+}

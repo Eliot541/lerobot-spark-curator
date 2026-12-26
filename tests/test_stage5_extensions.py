@@ -187,3 +187,50 @@ def test_watermark_exact_accept_and_drop(spark, tmp_path: Path) -> None:
     assert res_5s["late_mod_accept_pct"] == 100.0
     assert res_5s["late_sev_accept_pct"] == 0.0
     assert res_5s["spark_rows_dropped_by_watermark"] > 0
+
+
+def test_extract_enhanced_episode_features_prefix_early_warning(spark) -> None:
+    # 10-frame episode: first 5 frames smooth & active, last 5 frames idle with gripper toggle
+    rows = []
+    for i in range(10):
+        x = 0.1 * i if i < 5 else 0.4
+        grip = 1.0 if i == 7 else 0.0
+        idle = 0 if i < 5 else 1
+        rows.append(("droid_1_0_1", 0, i, 0, False, x, 0.0, 0.0, grip, 0.1 if 0 < i < 5 else 0.0, 1.0 if i < 5 else 0.0, 5.0, idle, 0))
+    schema = [
+        "dataset_name", "episode_index", "frame_index", "task_index", "is_episode_successful",
+        "ee_x", "ee_y", "ee_z", "gripper", "ee_step_dist", "speed", "jerk", "is_idle", "is_spike",
+    ]
+    df = spark.createDataFrame(rows, schema)
+    ep_half = extract_enhanced_episode_features(df, prefix_ratio=0.5).collect()[0]
+    ep_full = extract_enhanced_episode_features(df, prefix_ratio=1.0).collect()[0]
+
+    assert ep_half["ep_len"] == 5
+    assert ep_half["idle_ratio"] == pytest.approx(0.0)
+    assert ep_half["gripper_toggle_count"] == 0
+    assert ep_full["ep_len"] == 10
+    assert ep_full["idle_ratio"] == pytest.approx(0.5)
+    assert ep_full["gripper_toggle_count"] == 2
+
+
+def test_what_if_simulator_exact_job2_rounding_and_normalization() -> None:
+    import pandas as pd
+    from dashboard.stage5_panel import compute_what_if_metrics, normalize_weights
+
+    assert normalize_weights(0.0, 0.0, 0.0, 0.0) == (0.35, 0.30, 0.20, 0.15)
+    nw = normalize_weights(2.0, 2.0, 1.0, 0.0)
+    assert sum(nw) == pytest.approx(1.0)
+
+    # Boundary row: 0.35*74.28 + 0.30*90.0 + 0.20*100.0 + 0.15*46.66 = 79.997 -> rounds to 80.00 (Gold)
+    df = pd.DataFrame(
+        [
+            {"episode_index": 1, "s_smooth": 74.28, "s_active": 90.0, "s_integrity": 100.0, "s_duration": 46.66, "is_episode_successful": False},
+            {"episode_index": 2, "s_smooth": 95.0, "s_active": 95.0, "s_integrity": 100.0, "s_duration": 100.0, "is_episode_successful": True},
+            {"episode_index": 3, "s_smooth": 50.0, "s_active": 40.0, "s_integrity": 80.0, "s_duration": 50.0, "is_episode_successful": False},
+        ]
+    )
+    res = compute_what_if_metrics(df, (0.35, 0.30, 0.20, 0.15), gold_threshold=80.0)
+    assert res["gold_episodes"] == 2
+    assert res["non_gold_episodes"] == 1
+    assert res["non_gold_failures_caught"] == 1
+    assert res["failure_capture_recall_pct"] == 50.0

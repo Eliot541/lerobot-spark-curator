@@ -1,6 +1,6 @@
-# LeRobot-Spark 阶段 5 扩展研究：系统深度优化与进阶 MLlib 消融报告
+# LeRobot-Spark 阶段 5 扩展研究：系统深度优化、进阶消融与交互验证报告
 
-本报告针对阶段 4 实测中暴露的核心系统瓶颈与阶段 3 建模中的统计隐患，在相同云主机环境（Google Compute Engine `lerobot-spark-dev`，4 vCPU、16 GiB RAM、Ubuntu 22.04、PySpark 3.5.10、`local[4]`）下，补充完成 **5 组深度对照实验**。所有实验代码与输出独立归档于 `outputs/stage5_extensions/` 与 `outputs/figures/stage5_extensions/`，未修改或覆盖任何阶段 1–4 既有产物。
+本报告针对阶段 4 实测中暴露的核心系统瓶颈、阶段 3 建模中的统计隐患以及总提纲列出的关键待验证边界，在相同云主机环境（Google Compute Engine `lerobot-spark-dev`，4 vCPU、16 GiB RAM、Ubuntu 22.04、PySpark 3.5.10、`local[4]`）下，补充完成全套深度对照实验与双语看板第 6 页交互验证。所有实验代码与输出独立归档于 `outputs/stage5_extensions/` 与 `outputs/figures/stage5_extensions/`，未修改或覆盖任何阶段 1–4 既有产物与第 1–5 页六套数据基线。
 
 ---
 
@@ -23,7 +23,18 @@
 
 **工程结论**：有界哈希分桶将小文件数压缩 **98.6%**（2,336 → 32），将端到端耗时由 **15.049 s 压降至 0.429 s（提速 35.0 倍）**，同时扫描字节较平铺布局削减 **98.4%**（仅读取 1 个 2.27 MiB 文件）；粗粒度分区+区间排序在不改动查询条件的前提下即实现 **35.2 倍** 加速与 **77.2%** I/O 削减。
 
-- 产物：[partition_optimization_summary.csv](partition_optimization_summary.csv) · [partition_optimization_trials.csv](partition_optimization_trials.csv) · [报告图](../figures/stage5_extensions/stage5_partition_optimization.png)
+#### 1.1b 存储布局全成本对照：写入/重写开销、跨任务全扫与回本点（100 万帧，3 次重复）
+
+针对“仅测单任务点查、未计入重写布局成本与跨任务全局扫描开销”的边界，在同一 100 万帧真实 Silver 样本上完整测量 **写入耗时**、**单任务点查** 与 **跨任务全集聚合扫描**（`taco_play` 全部 406 个任务，无 `task_index`/`task_bucket` 过滤，逐行数值校验一致）：
+
+| 存储布局 | 落盘文件数 | 写入/重写耗时 ± SD（s） | 单任务点查 ± SD（s） | 跨任务全扫 ± SD（s） | 全扫读取文件数 | 相对 `flat_sorted` 回本点 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `hive_dataset_task`（过度分区） | 2,323 | `26.75 ± 3.51` | `16.121 ± 2.439` | `16.148 ± 1.927` | 406 | 写入/点查/全扫**三项均被严格支配** |
+| `flat_sorted`（平铺基线） | 16 | **`7.24 ± 0.38`** | `0.462 ± 0.188` | `0.650 ± 0.217` | 16 | 一次性写入最省（基准） |
+| **`opt_coarse_dataset_sorted`（优化 A）** | **17** | `10.03 ± 2.42` | `0.490 ± 0.230` | **`0.494 ± 0.167`** | **4**（31.9 MiB） | **跨任务全扫 ≥18 次回本**（100 次总耗时 59.5s vs 72.3s） |
+| **`opt_dataset_task_bucket16`（优化 B）** | **32** | `9.67 ± 1.57` | **`0.393 ± 0.149`** | `0.629 ± 0.212` | 16（33.2 MiB） | **单任务点查 ≥35 次回本**（100 次总耗时 48.9s vs 53.5s）；相对 Hive **0 次即回本** |
+
+- 产物：[partition_optimization_summary.csv](partition_optimization_summary.csv) · [partition_total_cost_summary.csv](partition_total_cost_summary.csv) · [partition_total_cost_breakeven.json](partition_total_cost_breakeven.json) · [布局图](../figures/stage5_extensions/stage5_partition_optimization.png) · [全成本回本图](../figures/stage5_extensions/stage5_partition_total_cost.png)
 
 ---
 
@@ -82,36 +93,43 @@
 
 ---
 
-### 2.2 16 维物理运动学特征 + GBTClassifier + 类别加权 + 3 折交叉验证（15,741 条真实 DROID 成败标注）
+### 2.2 零泄漏 2×2 单因子消融、半程失败预警与 `task_index=0` 去混杂检验（15,741 条真实 DROID 轨迹）
 
-在纯 Spark SQL 窗口算子中，直接从 451 万帧真实 DROID Silver 轨迹提取 **8 个新物理特征**：`net_displacement`（净位移）、`straightness_ratio`（轨迹直率/路径效率）、`z_span`（末端竖直跨度）、`p95_speed`（95 分位速度）、`speed_cv`（速度变异系数）、`jerk_peak_ratio`（Jerk 尖峰比）、`gripper_toggle_count`（夹爪开合切换次数）与 `gripper_range`（夹爪开合幅度）。在相同分层 80/20 划分（`seed=42`，训练集 12,661、测试集 3,080，正负比 `4.85:1`）上完成 5 模型受控消融：
+在纯 Spark SQL 窗口算子中，直接从 451 万帧真实 DROID Silver 轨迹（`shuffle_partitions=32` 对齐基线复现口径）提取 **8 个新物理特征**：`net_displacement`（净位移）、`straightness_ratio`（轨迹直率/路径效率）、`z_span`（末端竖直跨度）、`p95_speed`（95 分位速度）、`speed_cv`（速度变异系数）、`jerk_peak_ratio`（Jerk 尖峰比）、`gripper_toggle_count`（夹爪开合切换次数）与 `gripper_range`（夹爪开合幅度）。
 
-| 模型配置 | 特征数 | 类别加权 | 3 折 CV | Accuracy | Macro-F1 | 失败类 Recall ↑ | 失败类 F1 ↑ | AUC-ROC ↑ | PR-AUC ↑ | 耗时（秒） |
+**零数据泄漏协议**：先完成分层 80/20 划分（`seed=42`，训练集 `12,667`、测试集 `3,074`），再**严格仅在训练集上拟合 `StandardScaler` 与类别权重**并变换测试集，系统完成 **10 组完整 2×2（8 维/16 维 × 无加权/加权）单因子受控消融**：
+
+| 模型配置 | 特征数 | 训练集加权 | 3 折 CV | Accuracy | Macro-F1 | 失败精确率 | 失败召回率 ↑ | 失败 F1 ↑ | AUC-ROC ↑ | PR-AUC ↑ |
 | --- | ---: | :---: | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `LR_base8` | 8 | 否 | 否 | 0.8409 | 0.5864 | 15.26% | 0.2620 | 0.7011 | 0.8846 | 11.45 |
-| `RF_base8`（原 Job 3 基线） | 8 | 否 | 否 | 0.8620 | 0.7091 | 37.02% | 0.4982 | 0.8730 | 0.9617 | 20.71 |
-| `GBT_base8` | 8 | 否 | 否 | 0.8669 | 0.7385 | 44.91% | 0.5553 | 0.8823 | 0.9652 | 60.56 |
-| **`RF_feat16_weighted`** | **16** | **是** | 否 | **0.8708** | **0.7889** | **67.02%** | **0.6575** | **0.8955** | **0.9703** | 30.05 |
-| **`GBT_feat16_weighted_cv`** | **16** | **是** | **是** | 0.8425 | 0.7746 | **79.30%** | 0.6508 | **0.8981** | **0.9711** | 505.83 |
+| `LR_base8` | 8 | 否 | 否 | 0.8439 | 0.5980 | 89.62% | 16.84% | 0.2836 | 0.6919 | 0.8800 |
+| `RF_base8` | 8 | 否 | 否 | 0.8692 | 0.7217 | 79.78% | 38.48% | 0.5191 | 0.8803 | 0.9624 |
+| `RF_base8_weighted` | 8 | 是 | 否 | 0.8325 | 0.7600 | 52.98% | 77.13% | 0.6282 | 0.8819 | 0.9646 |
+| `RF_feat16_unweighted` | 16 | 否 | 否 | 0.8819 | 0.7510 | **85.77%** | 42.73% | 0.5704 | 0.8947 | 0.9668 |
+| **`RF_feat16_weighted`** | **16** | **是** | 否 | 0.8761 | **0.7990** | 65.07% | 70.04% | **0.6746** | 0.8984 | 0.9696 |
+| `GBT_base8` | 8 | 否 | 否 | 0.8803 | 0.7681 | 76.34% | 50.35% | 0.6068 | 0.8914 | 0.9684 |
+| `GBT_base8_weighted` | 8 | 是 | 否 | 0.8221 | 0.7526 | 50.96% | **79.61%** | 0.6215 | 0.8896 | 0.9679 |
+| **`GBT_feat16_unweighted`** | **16** | 否 | 否 | **0.8852** | 0.7789 | 77.84% | 52.30% | 0.6257 | **0.9006** | 0.9704 |
+| **`GBT_feat16_weighted`** | **16** | **是** | 否 | 0.8552 | 0.7848 | 57.92% | 77.13% | 0.6616 | 0.8991 | 0.9707 |
+| **`GBT_feat16_weighted_cv`** | **16** | **是** | **是** | 0.8396 | 0.7698 | 54.35% | 78.72% | 0.6430 | 0.8997 | **0.9714** |
 
-**关键提升与物理可解释性**：
-1. 相比原 `RF_base8` 基线：**`GBT_feat16_weighted_cv`**（CV 最优超参 `maxDepth=4, maxIter=50`，验证集均值 AUC `0.8904`）将测试集 **AUC-ROC 推升至 `0.8981`（+2.51 pp）**、**PR-AUC 推升至 `0.9711`**，并将少数类**失败轨迹召回率从 `37.02%` 暴涨至 `79.30%`（+42.28 个百分点）**——仅凭纯运动学（零视觉/视频）即可拦截近八成真实失败演示；若追求最高综合均衡度，**`RF_feat16_weighted`** 取得最高 **Macro-F1 (`0.7889`, +7.98 pp)** 与最高 **失败类 F1 (`0.6575`, +15.93 pp)**，且仅耗时 30 秒。
-2. **新特征主导贡献**：在最优 GBT 的 Top-9 重要特征中，**5 个为本阶段新增物理特征**——`gripper_toggle_count`（#3，9.12%）、`gripper_range`（#4，8.91%）、`net_displacement`（#5，7.60%）、`straightness_ratio`（#7，6.60%）、`speed_cv`（#9，4.20%），合计贡献 **36.4%** 总重要性，充分验证了抓取动作与路径效率对操作成败的物理决定性。
+**单因子归因清晰拆解**（详见 [droid_factor_attribution.json](droid_factor_attribution.json)）：
+1. **纯加 8 维运动学特征的独立贡献**：无加权条件下，RF 的 AUC-ROC 净增 **+1.44 pp**（0.8803 → 0.8947）、Macro-F1 净增 **+2.93 pp**、失败精确率净增 **+5.99 pp**；GBT 的 AUC-ROC 突破 **0.9006（+0.92 pp）**、Macro-F1 +1.08 pp、失败精确率/召回率同步提升；在加权条件下，16 维特征使 RF 失败精确率暴涨 **+12.09 pp**（52.98% → 65.07%），使 GBT 失败精确率提升 **+6.96 pp**（50.96% → 57.92%）。
+2. **纯加类别权重的独立贡献**：类别权重几乎不改变排序能力（ΔAUC ≤ 0.37 pp），但将决策边界显著推向高召回侧（RF 失败召回率 +27.31 pp、GBT +24.83 pp）；**仅在结合 16 维新特征时，加权才能同时拉高 Macro-F1**（RF `0.7510 → 0.7990`，GBT `0.7789 → 0.7848`），而 8 维 GBT 直接加权反而因精确率跌至 50.96% 使 Macro-F1 下降 `-1.55 pp`。
+3. **半程失败预警与 `task_index=0` 去混杂检验**（详见 [droid_early_warning_and_task_split.csv](droid_early_warning_and_task_split.csv)）：
+   - **中途截断预警（仅观测前 25% / 50% / 75% / 100% 帧）**：在仅看到轨迹前 **25% / 50% / 75% / 100%** 帧时，`RF+W (16f)` 的 ROC-AUC 平滑递增为 **`0.6980 → 0.7612 → 0.8214 → 0.8989`**（`GBT+W (16f)` 为 **`0.7141 → 0.7590 → 0.8091 → 0.8976`**，半程 50% 即可召回 **58.69%** 失败轨迹）；末段 25% 帧带来 `+7.75 pp` AUC 跃升，符合抓取/释放失误多发生在末段操作的物理直觉。
+   - **DROID 数据集结构审计与去混杂校验**：审计发现 `lerobot/droid_1.0.1` 中 **99.67%（2,725/2,734）的失败轨迹未附带人工语言描述而共用 `task_index=0`**（同组另含 715 条无描述成功轨迹，共 3,440 条），故朴素按 `task_index` 分组切分会产生退化测试集（2,468 正 vs 1 负）。我们在 **`task_index=0` 内部（零任务标签混杂，train=2,749 / test=691）** 单独训练测试纯 16 维运动学模型，`RF+W` 与 `GBT+W` 分别取得 **ROC-AUC `0.9652` / `0.9685`、Macro-F1 `0.9015` / `0.9006`**，确证判别力源于真实运动学而非任务 ID 混杂。
 
-- 产物：[kmeans_normalization_ablation.csv](kmeans_normalization_ablation.csv) · [droid_model_ablation.csv](droid_model_ablation.csv) · [mllib_advanced_report.json](mllib_advanced_report.json) · [报告图](../figures/stage5_extensions/stage5_mllib_ablation.png)
+- 产物：[kmeans_normalization_ablation.csv](kmeans_normalization_ablation.csv) · [droid_model_ablation.csv](droid_model_ablation.csv) · [droid_factor_attribution.json](droid_factor_attribution.json) · [droid_early_warning_and_task_split.csv](droid_early_warning_and_task_split.csv) · [mllib_advanced_report.json](mllib_advanced_report.json) · [消融图](../figures/stage5_extensions/stage5_mllib_ablation.png) · [预警与归因图](../figures/stage5_extensions/stage5_early_warning.png)
 
 ---
 
-### 2.3 质量评分权重与阈值敏感性分析（15,741 条真实 DROID 标签）
+### 2.3 质量评分权重与阈值敏感性分析 & 15,311/15,311 口径精准核验（15,741 条真实 DROID 标签）
 
-在真实 DROID 成败标注（总体成功率 `82.63%`）上系统扫参 **16 组权重单纯形配置**（默认 `0.35/0.30/0.20/0.15`、均权、`±0.10` 单维扰动及极端偏置）与 **8 档 Gold 分数阈值（65–90）**：
+- **15,311 vs 15,310 计数差异彻底定位与消除**（详见 [gold_reconciliation.json](gold_reconciliation.json)）：采用 32 Shuffle 分区复跑 DROID Silver 与 Job 2 评分，并对全部 15,741 条轨迹逐条比对原看板 `episode_catalog.parquet`——**全部 15,741 条 `quality_score` 分差为 0 条**。先前未舍入直接加权产生的唯一 1 条边界差异已精确定位为 **DROID `#9929`**（`s_smooth=46.15, s_active=96.15, s_integrity=100.0, s_duration=100.0`，原始加权分 `79.9975`，Spark Job 2 经 `F.round(..., 2)` 四舍五入为 **`80.00`** 进入 Gold）。统一按两位小数四舍五入后，默认权重下 DROID Gold 计数为 **`15,311 / 15,741`（97.27%）**，与原看板目录偏差 **0 条**。
+- **默认权重稳健性与扰动表现**：对齐口径后，默认权重在 `Gold ≥ 80` 下保留 `97.27%`（15,311 条），Gold 组真实成功率 **`84.46%`** vs Non-Gold 组 **`17.44%`**，成功率净提升 **`+67.02 pp`**，失败富集倍率 **`5.31×`**；所有 `±0.10` 扰动与默认排名的 Spearman 秩相关均 `≥ 0.9744`；偏重活跃度（`active_dominant`）可将评分 AUC 提升至 **`0.6655`**。
+- **离线子评分压缩包**：导出 [droid_subscores_compact.csv.gz](droid_subscores_compact.csv.gz)（155 KiB），支撑看板第 6 页实时交互式权重/阈值模拟。
 
-- **默认权重稳健性**：默认权重在 `Gold ≥ 80` 下保留 `97.26%` 轨迹，Gold 组真实成功率 **`84.47%`** vs Non-Gold 组 **`17.40%`**，成功率净提升 **`+67.07 pp`**，失败轨迹富集倍率高达 **`5.32×`**。
-- **扰动稳定性**：所有 `±0.10` 权重扰动下，评分与默认排名的 **Spearman 秩相关系数均 `≥ 0.974`**，且 16 组配置全部保持正向成功率提升（`+11.57 pp` 至 `+70.35 pp`），证明可解释评分框架不依赖脆弱的超参微调。
-- **物理校准建议**：适度提高活跃度权重（如 `smooth_minus_10: 0.25/0.35/0.23/0.17` 或 `active_dominant: 0.20/0.55/0.15/0.10`）可将原始分数对成败的 ROC-AUC 从 `0.6224` 提升至 **`0.6448–0.6655`**、失败富集倍率提至 **`5.47×`**；反之过度加权平滑度（`smooth_dominant: 0.55/0.20`）会使提升骤降至 `+11.57 pp`。这印证了在真实遥操作中，**“停滞/犹豫”比“高频抖动”更强烈地指向任务失败**。
-- **阈值权衡**：`Gold ≥ 80` 正好位于留存率与筛选纯度的最优拐点（留存 `97.26%`、富集 `5.32×`）；阈值提高到 `85` 时留存骤降至 `87.36%`、富集度反而滑落至 `2.91×`。
-
-- 产物：[weight_sensitivity.csv](weight_sensitivity.csv) · [threshold_sensitivity.csv](threshold_sensitivity.csv) · [报告图](../figures/stage5_extensions/stage5_weight_sensitivity.png)
+- 产物：[gold_reconciliation.json](gold_reconciliation.json) · [weight_sensitivity.csv](weight_sensitivity.csv) · [threshold_sensitivity.csv](threshold_sensitivity.csv) · [报告图](../figures/stage5_extensions/stage5_weight_sensitivity.png)
 
 ---
 
@@ -169,27 +187,41 @@
 
 **工程结论**：三档 Watermark 呈现出完美的阶梯式截断语义，同时直观揭示了流式系统的核心权衡——将 Watermark 从 `2s` 放宽至 `10s` 虽然实现 100% 迟到数据召回，但会使 State Store 状态行数膨胀 **3.67 倍**；生产默认的 `5s` Watermark 在覆盖中度网络抖动（`5.2s`）与控制状态内存（仅 1.67×）之间取得了最佳平衡。
 
-- 产物：[streaming_saturation_summary.csv](streaming_saturation_summary.csv) · [streaming_watermark_verification.csv](streaming_watermark_verification.csv) · [报告图](../figures/stage5_extensions/stage5_streaming_saturation_watermark.png)
+### 4.3 50 秒持续稳态 vs 过载压测（高分位延迟 P50/P95/P99 与状态表稳态边界）
+
+针对“短时 10 秒回放难以暴露长时延迟漂移与状态表内存增长”的边界，我们在充分预热后执行 100 个微批文件、持续 ~50 秒的连续压测，对比 **25,000 行/秒（拐点以下稳态，125 万行）** 与 **120,000 行/秒（拐点以上持续过载，600 万行）**：
+
+| 持续速率（行/秒） | 持续发布（s） | 消费/发布行数 | Spark 吞吐（行/s） | 延迟 P50 / P95 / P99（s） | 前半→后半延迟漂移 | 峰值积压文件 | 清空耗时（s） | State Store 均值/峰值行 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **25,000（稳态）** | `49.50` | `1.25M / 1.25M` | `24,616` | **`2.14 / 2.55 / 2.58`** | `2.32s → 1.93s`（**0.83× 无漂移**） | **4** | **`1.75`** | **`64.0 / 72`** |
+| **120,000（过载）** | `49.47` | `6.00M / 6.00M` | `93,989` | **`9.13 / 14.82 / 15.04`** | `6.03s → 12.45s`（**2.06× 线性累积**） | **23** | **`14.83`** | **`64.5 / 80`** |
+
+**工程结论**：在 25k/s 下，长时运行 P99 延迟锁定在 **2.58 s**、积压恒定 `≤ 4` 文件、无任何上升漂移；进入 120k/s 过载区后，由于输入持续超过 4 核约 `94k 行/s` 的处理上限，延迟与积压呈经典排队论线性增长（漂移 `2.06×`、P99 `15.04 s`），但 600 万帧全部 **零丢失**清空；同时在 5s Watermark 驱动下，**两档运行的 State Store 活跃状态行均严格封顶在 64–80 行（O(1) 常数空间）**，证实无状态内存泄漏。
+
+- 产物：[streaming_saturation_summary.csv](streaming_saturation_summary.csv) · [streaming_watermark_verification.csv](streaming_watermark_verification.csv) · [streaming_sustained_summary.csv](streaming_sustained_summary.csv) · [streaming_sustained_batches.csv](streaming_sustained_batches.csv) · [饱和与水印图](../figures/stage5_extensions/stage5_streaming_saturation_watermark.png) · [长时稳态图](../figures/stage5_extensions/stage5_streaming_sustained.png)
 
 ---
 
-## 五、复现命令与测试核验
+## 五、交互看板第 6 页与复现核验
+
+- **双语看板第 6 页（`dashboard/stage5_panel.py` + `dashboard/app.py`）**：严格保留原第 1–5 页六套数据基线不变，新增第 6 页“Stage 5 改进验证与交互调权”，支持实时拖动四项权重与 Gold 门槛滑块，在 15,741 条真实 DROID 轨迹上即时联动计算保留率、成功率差、失败富集倍数与“人工复核量 vs 找回失败数”权衡曲线；同时全量迁移弃用的 `use_container_width=True` 为 `width="stretch"`，消除终端告警。
 
 ```bash
-# 1. 运行全套单元测试（12 项原测试 + 7 项阶段 5 新测试 = 19 passed）
+# 1. 运行全套单元测试（12 项原测试 + 9 项阶段 5 新测试 = 21 passed）
 pytest -q
 
-# 2. 复现方向 1：分区优化闭环 + UDF 与 AQE 基准
-python -m src.benchmarks.bench_partition_optimization --silver-dir <SILVER_DIR> --output-dir outputs/stage5_extensions
+# 2. 复现方向 1：分区优化闭环、全成本回本 + UDF 与 AQE 基准
+python -m src.benchmarks.bench_partition_optimization --mode all --silver-dir <SILVER_DIR> --output-dir outputs/stage5_extensions
 python -m src.benchmarks.bench_udf_and_aqe --mode all --silver-dir <SILVER_DIR> --output-dir outputs/stage5_extensions
 
-# 3. 复现方向 2：跨量纲消融、16 维 GBT+CV 与权重敏感性分析
-python -m src.spark_jobs.job5_mllib_advanced --episode-catalog /srv/lerobot/v1/dashboard_cache/episode_catalog.parquet --silver-dir <SILVER_DIR> --output-dir outputs/stage5_extensions
+# 3. 复现方向 2：跨量纲消融、零泄漏 2×2 消融、半程预警、Task-0 去混杂与 15,311 口径核验
+python -m src.spark_jobs.job5_mllib_advanced --episode-catalog /srv/lerobot/v1/dashboard_cache/episode_catalog.parquet --silver-dir <SILVER_DIR> --shuffle-partitions 32 --output-dir outputs/stage5_extensions
 
-# 4. 复现方向 3 & 4：VLA libero_plus 接入与流式饱和拐点/Watermark 验证
+# 4. 复现方向 3 & 4：VLA libero_plus 接入与流式饱和拐点 / Watermark / 50s 长时稳态验证
 python -m src.spark_jobs.job6_vla_extension --raw-dir /srv/lerobot/v1/raw --output-dir outputs/stage5_extensions
 python -m src.benchmarks.bench_streaming_stress_watermark --mode all --silver-dir <SILVER_DIR> --output-dir outputs/stage5_extensions
+python -m src.benchmarks.bench_streaming_stress_watermark --mode sustained --silver-dir <SILVER_DIR> --output-dir outputs/stage5_extensions
 
-# 5. 重新渲染全部 6 张 300 DPI PNG 与矢量 PDF 图表
+# 5. 重新渲染全部 9 张 300 DPI PNG 与矢量 PDF 图表
 python -m src.benchmarks.plot_stage5_extensions --input-dir outputs/stage5_extensions --figure-dir outputs/figures/stage5_extensions
 ```

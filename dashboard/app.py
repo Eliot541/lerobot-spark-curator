@@ -1,4 +1,4 @@
-"""LeRobot-Spark-Curator Interactive 5-Page Streamlit + Plotly Dashboard.
+"""LeRobot-Spark-Curator Interactive 6-Page Streamlit + Plotly Dashboard.
 
 Pages:
 1. Data Panorama & Curation Overview
@@ -6,6 +6,7 @@ Pages:
 3. Workspace Distribution & Spark MLlib Clustering/Classification Insights
 4. Real-Time Telemetry Monitoring & Anomaly Alerting (Structured Streaming)
 5. Spark System Performance Benchmark & Spark UI Gallery (4 Experiments)
+6. Stage 5 Optimization Loop, Ablation Validation & Interactive Weight Tuning
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ from dashboard.data_loader import (
     load_stream_metrics,
 )
 from dashboard.i18n import Translator
+from dashboard.stage5_panel import render_tab6_stage5
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PATHS = DashboardPaths(repo_root=REPO_ROOT)
@@ -327,7 +329,7 @@ def render_tab1_overview(
             color_discrete_sequence=["#2563eb"],
         )
         fig_funnel.update_layout(height=360, margin={"l": 10, "r": 10, "t": 40, "b": 10})
-        st.plotly_chart(fig_funnel, use_container_width=True)
+        st.plotly_chart(fig_funnel, width="stretch")
 
     with col_right:
         tier_df = pd.DataFrame(
@@ -355,7 +357,7 @@ def render_tab1_overview(
         )
         fig_pie.update_traces(textposition="inside", textinfo="percent+label")
         fig_pie.update_layout(height=360, margin={"l": 10, "r": 10, "t": 40, "b": 10})
-        st.plotly_chart(fig_pie, use_container_width=True)
+        st.plotly_chart(fig_pie, width="stretch")
 
     # Per-dataset summary bar + score histogram
     ds_rows = pd.DataFrame(quality.get("datasets", []))
@@ -383,7 +385,7 @@ def render_tab1_overview(
                 title=t("各数据集的质量等级占比 (%)", "Quality Tier Share by Dataset (%)"),
             )
             fig_stack.update_layout(height=360, xaxis_title="", yaxis_title=t("占比 (%)", "Share (%)"))
-            st.plotly_chart(fig_stack, use_container_width=True)
+            st.plotly_chart(fig_stack, width="stretch")
 
         with col_b:
             if not catalog_df.empty:
@@ -417,7 +419,7 @@ def render_tab1_overview(
                 fig_hist.update_layout(
                     height=360, xaxis_title=t("质量评分", "Quality Score"), yaxis_title=t.label("Episodes")
                 )
-                st.plotly_chart(fig_hist, use_container_width=True)
+                st.plotly_chart(fig_hist, width="stretch")
 
         st.markdown(t("#### 各数据集的质量与运动学指标", "#### Dataset-Level Quality & Kinematic Summary"))
         display_cols = [
@@ -431,7 +433,7 @@ def render_tab1_overview(
             "mean_idle_ratio",
             "mean_spike_ratio",
         ]
-        st.dataframe(t.table(filtered_ds.filter(items=display_cols)), use_container_width=True, hide_index=True)
+        st.dataframe(t.table(filtered_ds.filter(items=display_cols)), width="stretch", hide_index=True)
 
     # Highlight DROID real-world success validation
     if not catalog_df.empty:
@@ -560,11 +562,11 @@ def render_tab2_3d_comparison(catalog_df: pd.DataFrame, t: Translator) -> None:
         wave_title = t("速度与加加速度波形", "Speed & Jerk Waveforms")
         st.plotly_chart(
             build_3d_trajectory_figure(traj, f"{name} ({ds_name})", color_metric=color_metric, t=t),
-            use_container_width=True,
+            width="stretch",
         )
         st.plotly_chart(
             build_waveform_figure(traj, f"{name} — {wave_title}", t=t),
-            use_container_width=True,
+            width="stretch",
         )
 
     col_l, col_r = st.columns(2)
@@ -621,7 +623,7 @@ def render_tab3_mllib(reports: dict[str, Any], catalog_df: pd.DataFrame, t: Tran
             )
             fig_k.update_yaxes(title_text=t("轮廓系数", "Silhouette Score"), secondary_y=False)
             fig_k.update_yaxes(title_text="WSSSE", secondary_y=True)
-            st.plotly_chart(fig_k, use_container_width=True)
+            st.plotly_chart(fig_k, width="stretch")
 
     with col2:
         if not catalog_df.empty and "pca_x" in catalog_df.columns:
@@ -650,7 +652,7 @@ def render_tab3_mllib(reports: dict[str, Any], catalog_df: pd.DataFrame, t: Tran
             )
             fig_pca.update_traces(marker={"size": 5})
             fig_pca.update_layout(height=360, margin={"l": 10, "r": 10, "t": 42, "b": 10})
-            st.plotly_chart(fig_pca, use_container_width=True)
+            st.plotly_chart(fig_pca, width="stretch")
 
     if not profiles.empty:
         st.markdown(
@@ -659,7 +661,7 @@ def render_tab3_mllib(reports: dict[str, Any], catalog_df: pd.DataFrame, t: Tran
                 f"#### K-Means Cluster Physical Profiles (Optimal K={best_k})",
             )
         )
-        st.dataframe(t.table(profiles, "semantic_label"), use_container_width=True, hide_index=True)
+        st.dataframe(t.table(profiles, "semantic_label"), width="stretch", hide_index=True)
 
     if not catalog_df.empty:
         st.markdown(t("#### 各数据集的运动学特征分布", "#### Kinematic Feature Distributions Across Datasets"))
@@ -681,7 +683,7 @@ def render_tab3_mllib(reports: dict[str, Any], catalog_df: pd.DataFrame, t: Tran
             ),
         )
         fig_box.update_layout(height=340, showlegend=False, xaxis_title="")
-        st.plotly_chart(fig_box, use_container_width=True)
+        st.plotly_chart(fig_box, width="stretch")
 
     # Supervised Classification comparison + Confusion Matrices + Feature Importances
     st.markdown(
@@ -715,7 +717,7 @@ def render_tab3_mllib(reports: dict[str, Any], catalog_df: pd.DataFrame, t: Tran
             )
             fig_cls.update_yaxes(range=[0.0, 1.08])
             fig_cls.update_layout(height=340)
-            st.plotly_chart(fig_cls, use_container_width=True)
+            st.plotly_chart(fig_cls, width="stretch")
 
         with c_mid:
             rf_row = (
@@ -734,7 +736,7 @@ def render_tab3_mllib(reports: dict[str, Any], catalog_df: pd.DataFrame, t: Tran
                 title=t(f"混淆矩阵（{t.label(rf_row['model'])}）", f"Confusion Matrix ({t.label(rf_row['model'])})"),
             )
             fig_cm.update_layout(height=340, coloraxis_showscale=False)
-            st.plotly_chart(fig_cm, use_container_width=True)
+            st.plotly_chart(fig_cm, width="stretch")
 
         with c_right:
             cls_records = mllib_json.get("classification_results", [])
@@ -761,7 +763,7 @@ def render_tab3_mllib(reports: dict[str, Any], catalog_df: pd.DataFrame, t: Tran
                     color_discrete_sequence=["#0ea5e9"],
                 )
                 fig_imp.update_layout(height=340, yaxis_title="")
-                st.plotly_chart(fig_imp, use_container_width=True)
+                st.plotly_chart(fig_imp, width="stretch")
 
 
 def render_tab4_streaming(reports: dict[str, Any], t: Translator) -> None:
@@ -840,7 +842,7 @@ def render_tab4_streaming(reports: dict[str, Any], t: Translator) -> None:
             fig_jerk.update_layout(
                 height=340, xaxis_title=t("窗口结束时间", "Window End"), yaxis_title=t("最大加加速度", "Max Jerk")
             )
-            st.plotly_chart(fig_jerk, use_container_width=True)
+            st.plotly_chart(fig_jerk, width="stretch")
         else:
             st.info(t("暂无窗口指标。", "No window metrics found yet."))
 
@@ -874,7 +876,7 @@ def render_tab4_streaming(reports: dict[str, Any], t: Translator) -> None:
             )
             fig_prog.update_yaxes(title_text=t("处理速率 (行/s)", "Processed rows/s"), secondary_y=False)
             fig_prog.update_yaxes(title_text=t("批次延迟 (ms)", "Batch Latency (ms)"), secondary_y=True)
-            st.plotly_chart(fig_prog, use_container_width=True)
+            st.plotly_chart(fig_prog, width="stretch")
 
     st.markdown(t("#### 实时异常告警记录", "#### Real-Time Anomaly Alert Feed"))
     if not alerts_df.empty:
@@ -912,7 +914,7 @@ def render_tab4_streaming(reports: dict[str, Any], t: Translator) -> None:
         ]
         st.dataframe(
             t.table(view_alerts.filter(items=show_cols), "alert_level", "alert_reason"),
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
     else:
@@ -959,7 +961,7 @@ def render_tab5_benchmarks(reports: dict[str, Any], t: Translator) -> None:
             fig_sz.update_layout(
                 height=340, showlegend=False, xaxis_title="", yaxis_title=t("大小 (MiB)", "Size (MiB)")
             )
-            st.plotly_chart(fig_sz, use_container_width=True)
+            st.plotly_chart(fig_sz, width="stretch")
         with s2:
             fig_qt = px.bar(
                 storage_df,
@@ -974,7 +976,7 @@ def render_tab5_benchmarks(reports: dict[str, Any], t: Translator) -> None:
             fig_qt.update_layout(
                 height=340, showlegend=False, xaxis_title="", yaxis_title=t("查询耗时 (秒)", "Query Time (s)")
             )
-            st.plotly_chart(fig_qt, use_container_width=True)
+            st.plotly_chart(fig_qt, width="stretch")
 
     # Exp 2: Partitioning & Predicate Pushdown
     st.markdown(
@@ -1011,7 +1013,7 @@ def render_tab5_benchmarks(reports: dict[str, Any], t: Translator) -> None:
                 ),
             )
             fig_pf.update_layout(height=330, xaxis_title="", yaxis_title=t("扫描文件数", "Files Scanned"))
-            st.plotly_chart(fig_pf, use_container_width=True)
+            st.plotly_chart(fig_pf, width="stretch")
         with p2:
             fig_pq = px.bar(
                 part_plot,
@@ -1026,7 +1028,7 @@ def render_tab5_benchmarks(reports: dict[str, Any], t: Translator) -> None:
                 ),
             )
             fig_pq.update_layout(height=330, xaxis_title="", yaxis_title=t("延迟 (秒)", "Latency (s)"))
-            st.plotly_chart(fig_pq, use_container_width=True)
+            st.plotly_chart(fig_pq, width="stretch")
         st.caption(
             t(
                 "Hive 分区将扫描文件数从 16 个降至 1 个，扫描量从 145 MiB 降至 424 KiB。"
@@ -1056,7 +1058,7 @@ def render_tab5_benchmarks(reports: dict[str, Any], t: Translator) -> None:
                 title=t("缓存效果对比（3 次查询）", "Cached vs Uncached (3 Queries)"),
             )
             fig_c.update_layout(height=340, xaxis_title="", yaxis_title=t("耗时 (秒)", "Elapsed (s)"))
-            st.plotly_chart(fig_c, use_container_width=True)
+            st.plotly_chart(fig_c, width="stretch")
 
     with sh_col:
         shuf_df = b["shuffle"]
@@ -1073,7 +1075,7 @@ def render_tab5_benchmarks(reports: dict[str, Any], t: Translator) -> None:
             fig_sh.update_layout(
                 height=340, xaxis_title="spark.sql.shuffle.partitions", yaxis_title=t("耗时 (秒)", "Elapsed (s)")
             )
-            st.plotly_chart(fig_sh, use_container_width=True)
+            st.plotly_chart(fig_sh, width="stretch")
 
     with sc_col:
         scale_df = b["scaling"]
@@ -1107,7 +1109,7 @@ def render_tab5_benchmarks(reports: dict[str, Any], t: Translator) -> None:
             )
             fig_sc.update_yaxes(title_text=t("耗时 (秒)", "Elapsed (s)"), secondary_y=False)
             fig_sc.update_yaxes(title_text=t("吞吐量 (帧/秒)", "Throughput (frames/s)"), secondary_y=True)
-            st.plotly_chart(fig_sc, use_container_width=True)
+            st.plotly_chart(fig_sc, width="stretch")
 
     # Exp 4: Structured Streaming Latency
     st.markdown(
@@ -1134,7 +1136,7 @@ def render_tab5_benchmarks(reports: dict[str, Any], t: Translator) -> None:
                 xaxis_title=t("目标速率 (行/秒)", "Target Rate (rows/s)"),
                 yaxis_title=t("行/秒", "Rows / s"),
             )
-            st.plotly_chart(fig_sr, use_container_width=True)
+            st.plotly_chart(fig_sr, width="stretch")
         with e2:
             fig_sl = px.line(
                 st_df.rename(columns=t.label),
@@ -1149,7 +1151,7 @@ def render_tab5_benchmarks(reports: dict[str, Any], t: Translator) -> None:
                 xaxis_title=t("目标速率 (行/秒)", "Target Rate (rows/s)"),
                 yaxis_title=t("延迟 (ms)", "Latency (ms)"),
             )
-            st.plotly_chart(fig_sl, use_container_width=True)
+            st.plotly_chart(fig_sl, width="stretch")
 
     # Spark Web UI Screenshots Gallery
     ui_shots = list_spark_ui_screenshots(PATHS)
@@ -1160,7 +1162,7 @@ def render_tab5_benchmarks(reports: dict[str, Any], t: Translator) -> None:
         cols = st.columns(2)
         for idx, (label, img_path) in enumerate(ui_shots):
             with cols[idx % 2], st.expander(t.label(label), expanded=(idx < 2)):
-                st.image(str(img_path), use_container_width=True)
+                st.image(str(img_path), width="stretch")
 
 
 def main() -> None:
@@ -1206,13 +1208,15 @@ def main() -> None:
                 "- **已评分轨迹**　21,679 条轨迹\n"
                 "- **MLlib**　K-Means（K=5）、逻辑回归和随机森林\n"
                 "- **流处理**　窗口 2 秒，每秒滑动一次\n"
-                "- **性能基准**　4 组实验，共 66 次测试",
+                "- **性能基准**　4 组实验，共 66 次测试\n"
+                "- **Stage 5 扩展**　4 项优化闭环 + LIBERO-Plus（+224 万帧）",
                 "**Pipeline Coverage**\n"
                 "- **Bronze -> Silver:** 5,517,057 frames\n"
                 "- **Scored episodes:** 21,679 episodes\n"
                 "- **MLlib:** K-Means (K=5) + LR/RF\n"
                 "- **Streaming:** 2s/1s sliding window\n"
-                "- **Benchmarks:** 4 groups (66 trials)",
+                "- **Benchmarks:** 4 groups (66 trials)\n"
+                "- **Stage 5 Extensions:** 4 opt loops + LIBERO-Plus (+2.24M frames)",
             )
         )
 
@@ -1229,8 +1233,9 @@ def main() -> None:
         t("3. MLlib 与工作空间分析", "3. MLlib & Workspace Insights"),
         t("4. 实时监测与告警", "4. Real-Time Telemetry Alerts"),
         t("5. Spark 性能与界面", "5. Spark Benchmarks & UI"),
+        t("6. Stage 5 改进验证与调权", "6. Stage 5 Validation & Tuning"),
     ]
-    tab1, tab2, tab3, tab4, tab5 = _translated_tabs(titles)
+    tab1, tab2, tab3, tab4, tab5, tab6 = _translated_tabs(titles)
 
     with tab1:
         render_tab1_overview(reports, catalog_df, selected_ds, t)
@@ -1242,6 +1247,8 @@ def main() -> None:
         render_tab4_streaming(reports, t)
     with tab5:
         render_tab5_benchmarks(reports, t)
+    with tab6:
+        render_tab6_stage5(REPO_ROOT, t)
 
 
 def _on_language_change() -> None:
@@ -1260,6 +1267,7 @@ def _on_language_change() -> None:
         "classification_task",
         "alert_robot_filter",
         "alert_level_filter",
+        "s5_weight_preset",
     ):
         if key in st.session_state:
             st.session_state[key] = st.session_state[key]

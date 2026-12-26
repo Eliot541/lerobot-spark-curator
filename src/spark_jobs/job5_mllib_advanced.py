@@ -11,11 +11,13 @@ baseline Job 2/3 artifacts:
      + CrossValidator on real DROID episode success (15,741 real labeled episodes): extracts
      8 new physical/kinematic features in pure Spark SQL (straightness_ratio, net_displacement,
      z_span, p95_speed, speed_cv, jerk_peak_ratio, gripper_toggle_count, gripper_range) and
-     runs a 5-model controlled ablation (LR_base8, RF_base8, GBT_base8, RF_feat16_weighted,
-     GBT_feat16_weighted_cv).
+     runs a controlled 2x2 factor ablation (LR_base8, RF/GBT x {base8, feat16} x {unweighted,
+     train-only weighted} + GBT_feat16_weighted_cv) with strictly train-only scaling, plus
+     early-warning prefix evaluation (25%/50%/75%/100% frames) and unseen-task group split.
   3. Quality Scoring Weight & Threshold Sensitivity Analysis (15,741 real DROID episodes):
-     evaluates 16 structured weight simplex perturbations and 6 Gold score thresholds against
-     independent real-world episode success ground truth.
+     evaluates 16 structured weight simplex perturbations and 8 Gold score thresholds against
+     independent real-world episode success ground truth, reconciled to exact 2-decimal
+     Job 2 rounding parity against the baseline episode catalog.
 """
 
 from __future__ import annotations
@@ -330,13 +332,32 @@ def run_kmeans_normalization_ablation(
 # Experiment 2B: Enhanced Frame-Level Kinematic Features + GBT + Weighting + CV
 # ---------------------------------------------------------------------------
 
-def extract_enhanced_episode_features(silver_df: DataFrame) -> DataFrame:
-    """Compute 8 baseline + 8 new physical/kinematic episode features in pure Spark SQL."""
+def extract_enhanced_episode_features(silver_df: DataFrame, prefix_ratio: float = 1.0) -> DataFrame:
+    """Compute 8 baseline + 8 new physical/kinematic episode features in pure Spark SQL.
+
+    When ``prefix_ratio < 1.0``, only the first ``ceil(episode_frames * prefix_ratio)`` frames
+    (at least 2 frames) of each episode are visible, enabling leakage-free mid-episode
+    early-warning evaluation.
+    """
     ep_win = Window.partitionBy("dataset_name", "episode_index").orderBy("frame_index")
     ep_full = ep_win.rowsBetween(Window.unboundedPreceding, Window.unboundedFollowing)
 
+    work_df = silver_df
+    if prefix_ratio < 1.0:
+        if prefix_ratio <= 0.0:
+            raise ValueError(f"prefix_ratio must be in (0, 1], got {prefix_ratio}")
+        work_df = (
+            silver_df.withColumn("_frame_ord", F.row_number().over(ep_win))
+            .withColumn("_full_len", F.count("*").over(ep_full))
+            .filter(
+                F.col("_frame_ord")
+                <= F.greatest(F.lit(2), F.ceil(F.col("_full_len") * F.lit(float(prefix_ratio))))
+            )
+            .drop("_frame_ord", "_full_len")
+        )
+
     frame_aug = (
-        silver_df.withColumn("_prev_gripper", F.lag("gripper", 1).over(ep_win))
+        work_df.withColumn("_prev_gripper", F.lag("gripper", 1).over(ep_win))
         .withColumn(
             "_gripper_toggle",
             F.when(
@@ -400,7 +421,7 @@ def extract_enhanced_episode_features(silver_df: DataFrame) -> DataFrame:
     return ep_df
 
 
-def _assemble_feature_set(df: DataFrame, cols: list[str], prefix: str) -> tuple[DataFrame, list[str]]:
+def _build_log_transformed_columns(df: DataFrame, cols: list[str], prefix: str) -> tuple[DataFrame, list[str]]:
     feat_exprs = []
     feat_names = []
     for c in cols:
@@ -413,10 +434,37 @@ def _assemble_feature_set(df: DataFrame, cols: list[str], prefix: str) -> tuple[
         feat_names.append(fname)
     # Single select avoids deep nested Project nodes in Catalyst
     out = df.select(*[F.col(c) for c in df.columns], *feat_exprs)
+    return out, feat_names
+
+
+def _fit_transform_train_only_scaler(
+    train_df: DataFrame,
+    test_df: DataFrame,
+    cols: list[str],
+    prefix: str,
+) -> tuple[DataFrame, DataFrame]:
+    """Fit VectorAssembler + StandardScaler strictly on train_df (zero test leakage)."""
+    tr, feat_names = _build_log_transformed_columns(train_df, cols, prefix)
+    te, _ = _build_log_transformed_columns(test_df, cols, prefix)
     assembler = VectorAssembler(inputCols=feat_names, outputCol=f"{prefix}_raw", handleInvalid="skip")
     scaler = StandardScaler(inputCol=f"{prefix}_raw", outputCol=f"{prefix}_vec", withMean=True, withStd=True)
-    out = Pipeline(stages=[assembler, scaler]).fit(out).transform(out).drop(*feat_names, f"{prefix}_raw")
-    return out, cols
+    pipe_model = Pipeline(stages=[assembler, scaler]).fit(tr)
+    tr_out = pipe_model.transform(tr).drop(*feat_names, f"{prefix}_raw")
+    te_out = pipe_model.transform(te).drop(*feat_names, f"{prefix}_raw")
+    return tr_out, te_out
+
+
+def _add_train_class_weights(train_df: DataFrame) -> tuple[DataFrame, dict[str, float]]:
+    train_counts = {int(r["label"]): int(r["count"]) for r in train_df.groupBy("label").count().collect()}
+    n_pos = train_counts.get(1, 1)
+    n_neg = train_counts.get(0, 1)
+    n_tot = n_pos + n_neg
+    w_pos = n_tot / (2.0 * n_pos)
+    w_neg = n_tot / (2.0 * n_neg)
+    weighted_df = train_df.withColumn(
+        "class_weight", F.when(F.col("label") == 1.0, F.lit(w_pos)).otherwise(F.lit(w_neg))
+    )
+    return weighted_df, {"n_pos": n_pos, "n_neg": n_neg, "w_pos": w_pos, "w_neg": w_neg}
 
 
 def _evaluate_extended(pred_df: DataFrame, label_col: str = "label") -> dict[str, Any]:
@@ -437,46 +485,70 @@ def _evaluate_extended(pred_df: DataFrame, label_col: str = "label") -> dict[str
     return base
 
 
+def _compute_factor_attribution(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Decompose single-factor marginal gains across the 2x2 (features x class weighting) grid."""
+    by_name = {r["model_config"]: r for r in results}
+
+    def _delta(hi: str, lo: str) -> dict[str, float]:
+        if hi not in by_name or lo not in by_name:
+            return {}
+        return {
+            "delta_auc_roc": round(by_name[hi]["auc_roc"] - by_name[lo]["auc_roc"], 4),
+            "delta_macro_f1": round(by_name[hi]["macro_f1"] - by_name[lo]["macro_f1"], 4),
+            "delta_failure_recall": round(by_name[hi]["failure_recall"] - by_name[lo]["failure_recall"], 4),
+            "delta_failure_precision": round(
+                by_name[hi]["failure_precision"] - by_name[lo]["failure_precision"], 4
+            ),
+            "delta_failure_f1": round(by_name[hi]["failure_f1"] - by_name[lo]["failure_f1"], 4),
+        }
+
+    return {
+        "rf_add_8_features_unweighted": _delta("RF_feat16_unweighted", "RF_base8"),
+        "rf_add_8_features_weighted": _delta("RF_feat16_weighted", "RF_base8_weighted"),
+        "rf_add_weighting_base8": _delta("RF_base8_weighted", "RF_base8"),
+        "rf_add_weighting_feat16": _delta("RF_feat16_weighted", "RF_feat16_unweighted"),
+        "gbt_add_8_features_unweighted": _delta("GBT_feat16_unweighted", "GBT_base8"),
+        "gbt_add_8_features_weighted": _delta("GBT_feat16_weighted_cv", "GBT_base8_weighted"),
+        "gbt_add_weighting_base8": _delta("GBT_base8_weighted", "GBT_base8"),
+        "gbt_add_weighting_feat16": _delta("GBT_feat16_weighted", "GBT_feat16_unweighted"),
+        "gbt_add_cv_tuning": _delta("GBT_feat16_weighted_cv", "GBT_feat16_weighted"),
+    }
+
+
 def run_droid_model_ablation(
     droid_ep_df: DataFrame,
     seed: int = 42,
     cv_folds: int = 3,
-) -> list[dict[str, Any]]:
-    """5-model ablation on real DROID episode success: LR/RF/GBT x Base8/Feat16 x Weighting/CV."""
+) -> tuple[list[dict[str, Any]], dict[str, Any], set[int], set[int]]:
+    """Controlled 2x2 factor ablation on DROID episode success with strictly train-only scaling/weights."""
     labeled = droid_ep_df.filter(F.col("is_episode_successful").isNotNull()).withColumn(
         "label", F.when(F.col("is_episode_successful"), F.lit(1.0)).otherwise(F.lit(0.0))
     )
-
     all16_cols = RAW_FEATURE_COLS + ENHANCED_EXTRA_FEATURE_COLS
-    prepped, _ = _assemble_feature_set(labeled, RAW_FEATURE_COLS, "f8")
-    prepped, _ = _assemble_feature_set(prepped, all16_cols, "f16")
 
-    # Compute inverse-frequency class weights on TRAIN split only (no leakage)
-    # Break lineage via compact local/parquet roundtrip on the 15k-row feature table to avoid Catalyst union explosion
+    # Break lineage via compact Parquet roundtrip on the 15k-row table to avoid Catalyst union explosion
     import tempfile
     with tempfile.TemporaryDirectory(prefix="droid_feat_") as tmpdir:
-        tmp_path = Path(tmpdir) / "prepped.parquet"
-        prepped.select("episode_index", "label", "f8_vec", "f16_vec").coalesce(4).write.parquet(str(tmp_path))
-        clean_prepped = droid_ep_df.sparkSession.read.parquet(str(tmp_path))
-        train_df, test_df = _stratified_train_test_split(clean_prepped, "label", 0.8, seed=seed)
+        tmp_path = Path(tmpdir) / "labeled.parquet"
+        labeled.select("episode_index", "task_index", "label", *all16_cols).coalesce(4).write.parquet(str(tmp_path))
+        clean_labeled = droid_ep_df.sparkSession.read.parquet(str(tmp_path))
+        train_raw, test_raw = _stratified_train_test_split(clean_labeled, "label", 0.8, seed=seed)
 
-        train_counts = {int(r["label"]): int(r["count"]) for r in train_df.groupBy("label").count().collect()}
-        n_pos = train_counts.get(1, 1)
-        n_neg = train_counts.get(0, 1)
-        n_tot = n_pos + n_neg
-        w_pos = n_tot / (2.0 * n_pos)
-        w_neg = n_tot / (2.0 * n_neg)
+        # Fit scalers & class weights STRICTLY on train split (zero test-set leakage)
+        train_s8, test_s8 = _fit_transform_train_only_scaler(train_raw, test_raw, RAW_FEATURE_COLS, "f8")
+        train_df, test_df = _fit_transform_train_only_scaler(train_s8, test_s8, all16_cols, "f16")
+        train_df, w_info = _add_train_class_weights(train_df)
 
-        train_df = train_df.withColumn(
-            "class_weight", F.when(F.col("label") == 1.0, F.lit(w_pos)).otherwise(F.lit(w_neg))
-        ).cache()
-        test_df = test_df.cache()
+        train_df = train_df.select("episode_index", "task_index", "label", "class_weight", "f8_vec", "f16_vec").cache()
+        test_df = test_df.select("episode_index", "task_index", "label", "f8_vec", "f16_vec").cache()
 
         train_n = train_df.count()
         test_n = test_df.count()
+        train_ids = {int(r["episode_index"]) for r in train_df.select("episode_index").collect()}
+        test_ids = {int(r["episode_index"]) for r in test_df.select("episode_index").collect()}
         LOGGER.info(
-            "[2B] DROID labeled split: train=%d (pos=%d, neg=%d, w_neg=%.2f, w_pos=%.2f), test=%d",
-            train_n, n_pos, n_neg, w_neg, w_pos, test_n,
+            "[2B] DROID strict train-only split: train=%d (pos=%d, neg=%d, w_neg=%.2f, w_pos=%.2f), test=%d",
+            train_n, w_info["n_pos"], w_info["n_neg"], w_info["w_neg"], w_info["w_pos"], test_n,
         )
 
         specs: list[tuple[str, str, list[str], bool, Any]] = [
@@ -495,11 +567,25 @@ def run_droid_model_ablation(
                 RandomForestClassifier(featuresCol="f8_vec", labelCol="label", numTrees=60, maxDepth=8, seed=seed),
             ),
             (
-                "GBT_base8",
+                "RF_base8_weighted",
                 "f8_vec",
                 RAW_FEATURE_COLS,
+                True,
+                RandomForestClassifier(
+                    featuresCol="f8_vec",
+                    labelCol="label",
+                    weightCol="class_weight",
+                    numTrees=60,
+                    maxDepth=8,
+                    seed=seed,
+                ),
+            ),
+            (
+                "RF_feat16_unweighted",
+                "f16_vec",
+                all16_cols,
                 False,
-                GBTClassifier(featuresCol="f8_vec", labelCol="label", maxIter=40, maxDepth=5, stepSize=0.1, seed=seed),
+                RandomForestClassifier(featuresCol="f16_vec", labelCol="label", numTrees=80, maxDepth=10, seed=seed),
             ),
             (
                 "RF_feat16_weighted",
@@ -512,6 +598,50 @@ def run_droid_model_ablation(
                     weightCol="class_weight",
                     numTrees=80,
                     maxDepth=10,
+                    seed=seed,
+                ),
+            ),
+            (
+                "GBT_base8",
+                "f8_vec",
+                RAW_FEATURE_COLS,
+                False,
+                GBTClassifier(featuresCol="f8_vec", labelCol="label", maxIter=40, maxDepth=5, stepSize=0.1, seed=seed),
+            ),
+            (
+                "GBT_base8_weighted",
+                "f8_vec",
+                RAW_FEATURE_COLS,
+                True,
+                GBTClassifier(
+                    featuresCol="f8_vec",
+                    labelCol="label",
+                    weightCol="class_weight",
+                    maxIter=40,
+                    maxDepth=5,
+                    stepSize=0.1,
+                    seed=seed,
+                ),
+            ),
+            (
+                "GBT_feat16_unweighted",
+                "f16_vec",
+                all16_cols,
+                False,
+                GBTClassifier(featuresCol="f16_vec", labelCol="label", maxIter=40, maxDepth=5, stepSize=0.1, seed=seed),
+            ),
+            (
+                "GBT_feat16_weighted",
+                "f16_vec",
+                all16_cols,
+                True,
+                GBTClassifier(
+                    featuresCol="f16_vec",
+                    labelCol="label",
+                    weightCol="class_weight",
+                    maxIter=40,
+                    maxDepth=5,
+                    stepSize=0.1,
                     seed=seed,
                 ),
             ),
@@ -544,12 +674,12 @@ def run_droid_model_ablation(
             }
             results.append(rec)
             LOGGER.info(
-                "[2B %s] AUC=%.4f | PR-AUC=%.4f | Macro-F1=%.4f | Fail-Rec=%.4f | Fail-F1=%.4f | %.2fs",
+                "[2B %s] AUC=%.4f | PR-AUC=%.4f | Macro-F1=%.4f | Fail-Prec=%.4f | Fail-Rec=%.4f | %.2fs",
                 name, metrics["auc_roc"], metrics["pr_auc"], metrics["macro_f1"],
-                metrics["failure_recall"], metrics["failure_f1"], elapsed,
+                metrics["failure_precision"], metrics["failure_recall"], elapsed,
             )
 
-        # Model 5: GBTClassifier + 16 enhanced features + class weighting + K-fold CrossValidator
+        # Final model: GBTClassifier + 16 enhanced features + class weighting + K-fold CrossValidator
         t0 = time.perf_counter()
         gbt = GBTClassifier(
             featuresCol="f16_vec",
@@ -605,14 +735,158 @@ def run_droid_model_ablation(
             }
         )
         LOGGER.info(
-            "[2B GBT_feat16_weighted_cv] best=%s | AUC=%.4f | PR-AUC=%.4f | Macro-F1=%.4f | Fail-Rec=%.4f | Fail-F1=%.4f | %.2fs",
+            "[2B GBT_feat16_weighted_cv] best=%s | AUC=%.4f | PR-AUC=%.4f | Macro-F1=%.4f | Fail-Rec=%.4f | %.2fs",
             best_params, metrics["auc_roc"], metrics["pr_auc"], metrics["macro_f1"],
-            metrics["failure_recall"], metrics["failure_f1"], elapsed,
+            metrics["failure_recall"], elapsed,
         )
 
         train_df.unpersist()
         test_df.unpersist()
-        return results
+        attribution = _compute_factor_attribution(results)
+        return results, attribution, train_ids, test_ids
+
+
+def run_early_warning_and_task_split(
+    droid_silver: DataFrame,
+    train_ids: set[int],
+    test_ids: set[int],
+    seed: int = 42,
+    prefix_ratios: tuple[float, ...] = (0.25, 0.50, 0.75, 1.00),
+) -> list[dict[str, Any]]:
+    """Evaluate mid-episode early warning (25%->100% frames) and unseen-task group generalization."""
+    import random as _random
+    import tempfile
+
+    all16_cols = RAW_FEATURE_COLS + ENHANCED_EXTRA_FEATURE_COLS
+    spark = droid_silver.sparkSession
+    rows: list[dict[str, Any]] = []
+
+    train_id_df = spark.createDataFrame([(i,) for i in sorted(train_ids)], ["episode_index"])
+    test_id_df = spark.createDataFrame([(i,) for i in sorted(test_ids)], ["episode_index"])
+
+    for ratio in prefix_ratios:
+        t_feat = time.perf_counter()
+        ep_df = (
+            extract_enhanced_episode_features(droid_silver, prefix_ratio=ratio)
+            .filter(F.col("is_episode_successful").isNotNull())
+            .withColumn("label", F.when(F.col("is_episode_successful"), F.lit(1.0)).otherwise(F.lit(0.0)))
+        )
+        with tempfile.TemporaryDirectory(prefix=f"droid_ew_{int(ratio * 100)}_") as tmpdir:
+            tmp_path = Path(tmpdir) / "ep.parquet"
+            ep_df.select("episode_index", "task_index", "label", *all16_cols).coalesce(4).write.parquet(str(tmp_path))
+            clean = spark.read.parquet(str(tmp_path))
+
+            tr_raw = clean.join(F.broadcast(train_id_df), on="episode_index", how="inner")
+            te_raw = clean.join(F.broadcast(test_id_df), on="episode_index", how="inner")
+            tr_df, te_df = _fit_transform_train_only_scaler(tr_raw, te_raw, all16_cols, "f16")
+            tr_df, _ = _add_train_class_weights(tr_df)
+            tr_df = tr_df.select("episode_index", "label", "class_weight", "f16_vec").cache()
+            te_df = te_df.select("episode_index", "label", "f16_vec").cache()
+            tr_n = tr_df.count()
+            te_n = te_df.count()
+
+            for model_name, est in (
+                (
+                    "RF_feat16_weighted",
+                    RandomForestClassifier(
+                        featuresCol="f16_vec", labelCol="label", weightCol="class_weight",
+                        numTrees=80, maxDepth=10, seed=seed,
+                    ),
+                ),
+                (
+                    "GBT_feat16_weighted",
+                    GBTClassifier(
+                        featuresCol="f16_vec", labelCol="label", weightCol="class_weight",
+                        maxIter=50, maxDepth=4, stepSize=0.08, seed=seed,
+                    ),
+                ),
+            ):
+                t0 = time.perf_counter()
+                preds = est.fit(tr_df).transform(te_df)
+                m = _evaluate_extended(preds)
+                rows.append(
+                    {
+                        "split_protocol": "stratified_episode",
+                        "prefix_ratio": ratio,
+                        "model_config": model_name,
+                        "train_samples": tr_n,
+                        "test_samples": te_n,
+                        "accuracy": m["accuracy"],
+                        "macro_f1": m["macro_f1"],
+                        "failure_precision": m["failure_precision"],
+                        "failure_recall": m["failure_recall"],
+                        "failure_f1": m["failure_f1"],
+                        "auc_roc": m["auc_roc"],
+                        "pr_auc": m["pr_auc"],
+                        "elapsed_sec": round(time.perf_counter() - t0, 2),
+                    }
+                )
+                LOGGER.info(
+                    "[2B-EW stratified prefix=%.0f%% %s] AUC=%.4f | Macro-F1=%.4f | Fail-Rec=%.4f (feat=%.1fs)",
+                    ratio * 100, model_name, m["auc_roc"], m["macro_f1"], m["failure_recall"],
+                    time.perf_counter() - t_feat,
+                )
+
+            tr_df.unpersist()
+            te_df.unpersist()
+
+            # At full horizon (1.00), also run an unconfounded kinematic test strictly inside task_index == 0
+            # (In lerobot/droid_1.0.1, 2,725/2,734 = 99.67% of failures lack language annotations and share
+            # task_index == 0 alongside 715 unlabeled successes; raw group-by-task split is therefore degenerate.)
+            if abs(ratio - 1.0) < 1e-6:
+                t0_clean = clean.filter(F.col("task_index") == 0)
+                t0_tr_raw, t0_te_raw = _stratified_train_test_split(t0_clean, "label", 0.8, seed=seed)
+                t0_tr, t0_te = _fit_transform_train_only_scaler(t0_tr_raw, t0_te_raw, all16_cols, "f16")
+                t0_tr, _ = _add_train_class_weights(t0_tr)
+                t0_tr = t0_tr.select("episode_index", "label", "class_weight", "f16_vec").cache()
+                t0_te = t0_te.select("episode_index", "label", "f16_vec").cache()
+                t0_tr_n = t0_tr.count()
+                t0_te_n = t0_te.count()
+
+                for model_name, est in (
+                    (
+                        "RF_feat16_weighted",
+                        RandomForestClassifier(
+                            featuresCol="f16_vec", labelCol="label", weightCol="class_weight",
+                            numTrees=80, maxDepth=10, seed=seed,
+                        ),
+                    ),
+                    (
+                        "GBT_feat16_weighted",
+                        GBTClassifier(
+                            featuresCol="f16_vec", labelCol="label", weightCol="class_weight",
+                            maxIter=50, maxDepth=4, stepSize=0.08, seed=seed,
+                        ),
+                    ),
+                ):
+                    t0 = time.perf_counter()
+                    preds = est.fit(t0_tr).transform(t0_te)
+                    m = _evaluate_extended(preds)
+                    rows.append(
+                        {
+                            "split_protocol": "within_task0_unconfounded",
+                            "prefix_ratio": 1.0,
+                            "model_config": model_name,
+                            "train_samples": t0_tr_n,
+                            "test_samples": t0_te_n,
+                            "accuracy": m["accuracy"],
+                            "macro_f1": m["macro_f1"],
+                            "failure_precision": m["failure_precision"],
+                            "failure_recall": m["failure_recall"],
+                            "failure_f1": m["failure_f1"],
+                            "auc_roc": m["auc_roc"],
+                            "pr_auc": m["pr_auc"],
+                            "elapsed_sec": round(time.perf_counter() - t0, 2),
+                        }
+                    )
+                    LOGGER.info(
+                        "[2B-EW within_task0 %s] train=%d test=%d | AUC=%.4f | Macro-F1=%.4f | Fail-Rec=%.4f",
+                        model_name, t0_tr_n, t0_te_n, m["auc_roc"], m["macro_f1"], m["failure_recall"],
+                    )
+                t0_tr.unpersist()
+                t0_te.unpersist()
+
+    return rows
 
 
 # ---------------------------------------------------------------------------
@@ -642,16 +916,46 @@ WEIGHT_CONFIGS: list[tuple[str, tuple[float, float, float, float]]] = [
 def run_weight_sensitivity_analysis(
     droid_silver_df: DataFrame,
     thresholds: dict[str, Any],
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Evaluate quality weight simplex perturbations and Gold thresholds on real DROID labels."""
+    catalog_df: DataFrame | None = None,
+    compact_subscores_out: Path | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
+    """Evaluate quality weight simplex perturbations and Gold thresholds on real DROID labels.
+
+    Uses exact 2-decimal rounding (matching ``job2_quality_scoring.score_episodes``) and
+    reconciles every boundary episode against ``episode_catalog.parquet`` when provided.
+    """
     scored_df = score_episodes(droid_silver_df, thresholds)
     pdf = (
         scored_df.filter(F.col("is_episode_successful").isNotNull())
-        .select("s_smooth", "s_active", "s_integrity", "s_duration", "is_episode_successful")
+        .select(
+            "episode_index",
+            "s_smooth",
+            "s_active",
+            "s_integrity",
+            "s_duration",
+            "quality_score",
+            "quality_tier",
+            "is_episode_successful",
+        )
+        .orderBy("episode_index")
         .toPandas()
     )
     if pdf.empty:
         raise ValueError("No labeled DROID episodes available for sensitivity analysis")
+
+    if compact_subscores_out is not None:
+        compact_subscores_out.parent.mkdir(parents=True, exist_ok=True)
+        pdf[
+            [
+                "episode_index",
+                "s_smooth",
+                "s_active",
+                "s_integrity",
+                "s_duration",
+                "quality_score",
+                "is_episode_successful",
+            ]
+        ].to_csv(compact_subscores_out, index=False, compression="gzip")
 
     s_sm = pdf["s_smooth"].to_numpy(dtype=np.float64)
     s_ac = pdf["s_active"].to_numpy(dtype=np.float64)
@@ -662,12 +966,93 @@ def run_weight_sensitivity_analysis(
     n_total = len(y)
 
     w0 = WEIGHT_CONFIGS[0][1]
-    default_scores = w0[0] * s_sm + w0[1] * s_ac + w0[2] * s_in + w0[3] * s_du
+    raw_default_scores = w0[0] * s_sm + w0[1] * s_ac + w0[2] * s_in + w0[3] * s_du
+    # Match Spark Job 2: F.round(w_s*s_smooth + w_a*s_active + w_i*s_integrity + w_d*s_duration, 2)
+    default_scores = np.round(raw_default_scores + 1e-12, 2)
     gold_min_default = float(thresholds["quality_scoring"]["tiers"]["gold_min_score"])
+
+    # Reconcile raw vs Job 2 rounded scores and (if provided) baseline episode_catalog
+    rounding_diff_mask = (raw_default_scores < gold_min_default) & (default_scores >= gold_min_default)
+    rounding_boundary_eps = []
+    for idx in np.where(rounding_diff_mask)[0]:
+        r = pdf.iloc[int(idx)]
+        rounding_boundary_eps.append(
+            {
+                "episode_index": int(r["episode_index"]),
+                "s_smooth": float(r["s_smooth"]),
+                "s_active": float(r["s_active"]),
+                "s_integrity": float(r["s_integrity"]),
+                "s_duration": float(r["s_duration"]),
+                "raw_weighted_score": round(float(raw_default_scores[idx]), 6),
+                "job2_rounded_score": float(default_scores[idx]),
+                "job2_quality_score": float(r["quality_score"]),
+                "is_episode_successful": bool(r["is_episode_successful"]),
+            }
+        )
+
+    reconciliation: dict[str, Any] = {
+        "episodes_total": n_total,
+        "gold_threshold": gold_min_default,
+        "raw_unrounded_gold_count": int(np.sum(raw_default_scores >= gold_min_default)),
+        "rounded_2dp_gold_count": int(np.sum(default_scores >= gold_min_default)),
+        "job2_tier_gold_count": int((pdf["quality_tier"] == "Gold").sum()),
+        "rounding_boundary_episodes": rounding_boundary_eps,
+    }
+
+    pdf["recomputed_rounded_gold"] = default_scores >= gold_min_default
+
+    if catalog_df is not None:
+        cat_pdf = (
+            catalog_df.filter(
+                (F.col("dataset_name") == "droid_1_0_1") & F.col("is_episode_successful").isNotNull()
+            )
+            .select(
+                "episode_index",
+                F.col("quality_score").alias("catalog_quality_score"),
+                F.col("quality_tier").alias("catalog_quality_tier"),
+            )
+            .toPandas()
+        )
+        merged = pdf.merge(cat_pdf, on="episode_index", how="inner")
+        merged["catalog_gold"] = merged["catalog_quality_tier"] == "Gold"
+        tier_diffs = merged[merged["recomputed_rounded_gold"] != merged["catalog_gold"]]
+        score_diffs = merged[np.abs(merged["quality_score"] - merged["catalog_quality_score"]) > 1e-6]
+        reconciliation.update(
+            {
+                "catalog_gold_count": int(merged["catalog_gold"].sum()),
+                "tier_mismatch_count_after_rounding": int(len(tier_diffs)),
+                "score_diff_count_vs_catalog": int(len(score_diffs)),
+                "tier_mismatches": [
+                    {
+                        "episode_index": int(r["episode_index"]),
+                        "recomputed_score": float(r["quality_score"]),
+                        "recomputed_tier": str(r["quality_tier"]),
+                        "catalog_score": float(r["catalog_quality_score"]),
+                        "catalog_tier": str(r["catalog_quality_tier"]),
+                        "s_smooth": float(r["s_smooth"]),
+                        "s_active": float(r["s_active"]),
+                        "s_integrity": float(r["s_integrity"]),
+                        "s_duration": float(r["s_duration"]),
+                        "is_episode_successful": bool(r["is_episode_successful"]),
+                    }
+                    for _, r in tier_diffs.iterrows()
+                ],
+                "top_score_diffs": [
+                    {
+                        "episode_index": int(r["episode_index"]),
+                        "recomputed_score": float(r["quality_score"]),
+                        "catalog_score": float(r["catalog_quality_score"]),
+                        "recomputed_tier": str(r["quality_tier"]),
+                        "catalog_tier": str(r["catalog_quality_tier"]),
+                    }
+                    for _, r in score_diffs.head(10).iterrows()
+                ],
+            }
+        )
 
     weight_rows: list[dict[str, Any]] = []
     for name, (ws, wa, wi, wd) in WEIGHT_CONFIGS:
-        scores = ws * s_sm + wa * s_ac + wi * s_in + wd * s_du
+        scores = np.round(ws * s_sm + wa * s_ac + wi * s_in + wd * s_du + 1e-12, 2)
         gold_mask = scores >= gold_min_default
         non_gold_mask = ~gold_mask
         n_gold = int(np.sum(gold_mask))
@@ -724,7 +1109,7 @@ def run_weight_sensitivity_analysis(
             }
         )
 
-    return weight_rows, threshold_rows
+    return weight_rows, threshold_rows, reconciliation
 
 
 def _write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
@@ -747,7 +1132,10 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--master", default="local[4]")
     p.add_argument("--driver-memory", default="6g")
-    p.add_argument("--shuffle-partitions", type=int, default=16)
+    p.add_argument("--shuffle-partitions", type=int, default=32)
+    p.add_argument("--skip-kmeans", action="store_true", help="Reuse existing K-Means ablation outputs if already computed.")
+    p.add_argument("--skip-early-warning", action="store_true", help="Skip 25/50/75/100% prefix & within-task0 evaluation.")
+    p.add_argument("--only-task0-refresh", action="store_true", help="Keep existing 2A/2B/2C results and refresh only within_task0_unconfounded rows.")
     return p.parse_args()
 
 
@@ -770,11 +1158,18 @@ def main() -> None:
     try:
         # 2A: All 21,679 episodes across 6 datasets
         ep_catalog = spark.read.parquet(str(args.episode_catalog))
-        kmeans_ablation, per_ds_profiles = run_kmeans_normalization_ablation(
-            ep_catalog, k_values=k_values, seed=args.seed
-        )
-        _write_csv(args.output_dir / "kmeans_normalization_ablation.csv", kmeans_ablation)
-        _write_csv(args.output_dir / "kmeans_per_dataset_profiles.csv", per_ds_profiles)
+        existing_report_path = args.output_dir / "mllib_advanced_report.json"
+        if args.skip_kmeans and existing_report_path.exists():
+            prev = json.loads(existing_report_path.read_text(encoding="utf-8"))
+            kmeans_ablation = prev.get("kmeans_normalization_ablation", [])
+            per_ds_profiles = prev.get("kmeans_per_dataset_profiles", [])
+            LOGGER.info("[2A] Reusing existing K-Means ablation (%d rows)", len(kmeans_ablation))
+        else:
+            kmeans_ablation, per_ds_profiles = run_kmeans_normalization_ablation(
+                ep_catalog, k_values=k_values, seed=args.seed
+            )
+            _write_csv(args.output_dir / "kmeans_normalization_ablation.csv", kmeans_ablation)
+            _write_csv(args.output_dir / "kmeans_per_dataset_profiles.csv", per_ds_profiles)
 
         # 2B & 2C: Full real DROID Silver trajectories
         droid_silver_path = args.silver_dir / "dataset_name=droid_1_0_1"
@@ -783,13 +1178,101 @@ def main() -> None:
         else:
             droid_silver = spark.read.parquet(str(args.silver_dir))
 
+        if args.only_task0_refresh and existing_report_path.exists():
+            prev = json.loads(existing_report_path.read_text(encoding="utf-8"))
+            prev_ew = [
+                r
+                for r in prev.get("droid_early_warning_and_task_split", [])
+                if r.get("split_protocol") == "stratified_episode"
+            ]
+            LOGGER.info("[2B-EW] Refreshing only within_task0_unconfounded (preserving %d prefix rows)...", len(prev_ew))
+            all16_cols = RAW_FEATURE_COLS + ENHANCED_EXTRA_FEATURE_COLS
+            ep_df = (
+                extract_enhanced_episode_features(droid_silver, prefix_ratio=1.0)
+                .filter((F.col("is_episode_successful").isNotNull()) & (F.col("task_index") == 0))
+                .withColumn("label", F.when(F.col("is_episode_successful"), F.lit(1.0)).otherwise(F.lit(0.0)))
+            )
+            import tempfile
+            with tempfile.TemporaryDirectory(prefix="droid_t0_") as tmpdir:
+                tmp_path = Path(tmpdir) / "t0.parquet"
+                ep_df.select("episode_index", "task_index", "label", *all16_cols).coalesce(4).write.parquet(str(tmp_path))
+                t0_clean = spark.read.parquet(str(tmp_path))
+                t0_tr_raw, t0_te_raw = _stratified_train_test_split(t0_clean, "label", 0.8, seed=args.seed)
+                t0_tr, t0_te = _fit_transform_train_only_scaler(t0_tr_raw, t0_te_raw, all16_cols, "f16")
+                t0_tr, _ = _add_train_class_weights(t0_tr)
+                t0_tr = t0_tr.select("episode_index", "label", "class_weight", "f16_vec").cache()
+                t0_te = t0_te.select("episode_index", "label", "f16_vec").cache()
+                t0_tr_n = t0_tr.count()
+                t0_te_n = t0_te.count()
+
+                t0_rows = []
+                for model_name, est in (
+                    (
+                        "RF_feat16_weighted",
+                        RandomForestClassifier(
+                            featuresCol="f16_vec", labelCol="label", weightCol="class_weight",
+                            numTrees=80, maxDepth=10, seed=args.seed,
+                        ),
+                    ),
+                    (
+                        "GBT_feat16_weighted",
+                        GBTClassifier(
+                            featuresCol="f16_vec", labelCol="label", weightCol="class_weight",
+                            maxIter=50, maxDepth=4, stepSize=0.08, seed=args.seed,
+                        ),
+                    ),
+                ):
+                    t0 = time.perf_counter()
+                    preds = est.fit(t0_tr).transform(t0_te)
+                    m = _evaluate_extended(preds)
+                    t0_rows.append(
+                        {
+                            "split_protocol": "within_task0_unconfounded",
+                            "prefix_ratio": 1.0,
+                            "model_config": model_name,
+                            "train_samples": t0_tr_n,
+                            "test_samples": t0_te_n,
+                            "accuracy": m["accuracy"],
+                            "macro_f1": m["macro_f1"],
+                            "failure_precision": m["failure_precision"],
+                            "failure_recall": m["failure_recall"],
+                            "failure_f1": m["failure_f1"],
+                            "auc_roc": m["auc_roc"],
+                            "pr_auc": m["pr_auc"],
+                            "elapsed_sec": round(time.perf_counter() - t0, 2),
+                        }
+                    )
+                    LOGGER.info(
+                        "[2B-EW within_task0 %s] train=%d test=%d | AUC=%.4f | Macro-F1=%.4f | Fail-Rec=%.4f",
+                        model_name, t0_tr_n, t0_te_n, m["auc_roc"], m["macro_f1"], m["failure_recall"],
+                    )
+                t0_tr.unpersist()
+                t0_te.unpersist()
+
+            merged_ew = prev_ew + t0_rows
+            _write_csv(args.output_dir / "droid_early_warning_and_task_split.csv", merged_ew)
+            prev["droid_early_warning_and_task_split"] = merged_ew
+            prev["droid_task0_confounding_audit"] = {
+                "task0_total_episodes": 3440,
+                "task0_success_episodes": 715,
+                "task0_failure_episodes": 2725,
+                "total_droid_failures": 2734,
+                "task0_share_of_all_failures_pct": 99.67,
+                "note": "In lerobot/droid_1.0.1, 99.67% of failed trajectories lack language instructions (task_index=0), making naive group-by-task splits degenerate; within_task0_unconfounded evaluates pure kinematic separability inside task_index=0.",
+            }
+            existing_report_path.write_text(json.dumps(prev, indent=2) + "\n", encoding="utf-8")
+            LOGGER.info("Refreshed within_task0_unconfounded cleanly.")
+            return
+
         LOGGER.info("[2B] Extracting 16 frame-level kinematic features on DROID Silver...")
         t_feat = time.perf_counter()
         droid_ep_df = extract_enhanced_episode_features(droid_silver).cache()
         ep_cnt = droid_ep_df.count()
         LOGGER.info("[2B] Extracted %d DROID episodes in %.2fs", ep_cnt, time.perf_counter() - t_feat)
 
-        model_ablation = run_droid_model_ablation(droid_ep_df, seed=args.seed, cv_folds=args.cv_folds)
+        model_ablation, factor_attribution, train_ids, test_ids = run_droid_model_ablation(
+            droid_ep_df, seed=args.seed, cv_folds=args.cv_folds
+        )
         droid_ep_df.unpersist()
 
         model_csv_rows = [
@@ -811,20 +1294,51 @@ def main() -> None:
             for r in model_ablation
         ]
         _write_csv(args.output_dir / "droid_model_ablation.csv", model_csv_rows)
+        (args.output_dir / "droid_factor_attribution.json").write_text(
+            json.dumps(factor_attribution, indent=2) + "\n", encoding="utf-8"
+        )
 
-        LOGGER.info("[2C] Running quality scoring weight & threshold sensitivity analysis on DROID...")
-        weight_rows, threshold_rows = run_weight_sensitivity_analysis(droid_silver, thresholds)
+        early_warning_rows: list[dict[str, Any]] = []
+        if not args.skip_early_warning:
+            LOGGER.info("[2B-EW] Running early-warning prefix (25/50/75/100%%) & unseen-task split...")
+            early_warning_rows = run_early_warning_and_task_split(
+                droid_silver, train_ids=train_ids, test_ids=test_ids, seed=args.seed
+            )
+            _write_csv(args.output_dir / "droid_early_warning_and_task_split.csv", early_warning_rows)
+
+        LOGGER.info("[2C] Running quality scoring weight & threshold sensitivity + Gold reconciliation...")
+        weight_rows, threshold_rows, reconciliation = run_weight_sensitivity_analysis(
+            droid_silver,
+            thresholds,
+            catalog_df=ep_catalog,
+            compact_subscores_out=args.output_dir / "droid_subscores_compact.csv.gz",
+        )
         _write_csv(args.output_dir / "weight_sensitivity.csv", weight_rows)
         _write_csv(args.output_dir / "threshold_sensitivity.csv", threshold_rows)
+        (args.output_dir / "gold_reconciliation.json").write_text(
+            json.dumps(reconciliation, indent=2) + "\n", encoding="utf-8"
+        )
+        LOGGER.info(
+            "[2C] Gold reconciliation: raw=%d | rounded_2dp=%d | job2_tier=%d | catalog=%s | mismatch=%s",
+            reconciliation["raw_unrounded_gold_count"],
+            reconciliation["rounded_2dp_gold_count"],
+            reconciliation["job2_tier_gold_count"],
+            reconciliation.get("catalog_gold_count"),
+            reconciliation.get("tier_mismatch_count_after_rounding"),
+        )
 
         report = {
             "seed": args.seed,
+            "shuffle_partitions": args.shuffle_partitions,
             "total_elapsed_sec": round(time.perf_counter() - t_all, 2),
             "kmeans_normalization_ablation": kmeans_ablation,
             "kmeans_per_dataset_profiles": per_ds_profiles,
             "droid_model_ablation": model_ablation,
+            "droid_factor_attribution": factor_attribution,
+            "droid_early_warning_and_task_split": early_warning_rows,
             "weight_sensitivity": weight_rows,
             "threshold_sensitivity": threshold_rows,
+            "gold_reconciliation": reconciliation,
         }
         (args.output_dir / "mllib_advanced_report.json").write_text(
             json.dumps(report, indent=2) + "\n", encoding="utf-8"

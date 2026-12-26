@@ -186,7 +186,7 @@ def test_streamlit_app_renders_without_exception() -> None:
     at = AppTest.from_file(str(app_path), default_timeout=45)
     at.run()
     assert not at.exception, f"Dashboard raised exception: {at.exception}"
-    assert len(at.tabs) == 5
+    assert len(at.tabs) == 6
 
 
 def test_bilingual_dashboard_preserves_selections(sample_cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:

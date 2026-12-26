@@ -188,11 +188,16 @@ def plot_mllib_ablation(root: Path, out: Path) -> None:
 
     # Panel 2: DROID Model Ablation (AUC-ROC, Macro-F1, Failure-Recall)
     m_labels = {
-        "LR_base8": "LR\n(8 feat)",
-        "RF_base8": "RF\n(8 feat)",
-        "GBT_base8": "GBT\n(8 feat)",
-        "RF_feat16_weighted": "RF+W\n(16 feat)",
-        "GBT_feat16_weighted_cv": "GBT+W+CV\n(16 feat)",
+        "LR_base8": "LR\n8f",
+        "RF_base8": "RF\n8f",
+        "RF_base8_weighted": "RF+W\n8f",
+        "RF_feat16_unweighted": "RF\n16f",
+        "RF_feat16_weighted": "RF+W\n16f",
+        "GBT_base8": "GBT\n8f",
+        "GBT_base8_weighted": "GBT+W\n8f",
+        "GBT_feat16_unweighted": "GBT\n16f",
+        "GBT_feat16_weighted": "GBT+W\n16f",
+        "GBT_feat16_weighted_cv": "GBT+W\n16f+CV",
     }
     x = np.arange(len(m_rows))
     w = 0.25
@@ -202,10 +207,11 @@ def plot_mllib_ablation(root: Path, out: Path) -> None:
     axes[1].bar(x - w, aucs, width=w, label="AUC-ROC", color=COLORS[0])
     axes[1].bar(x, f1s, width=w, label="Macro-F1", color=COLORS[2])
     axes[1].bar(x + w, frec, width=w, label="Failure Recall", color=COLORS[1])
-    axes[1].set_xticks(x, [m_labels.get(r["model_config"], r["model_config"]) for r in m_rows], fontsize=8)
+    tick_fs = 6.5 if len(m_rows) > 6 else 8
+    axes[1].set_xticks(x, [m_labels.get(r["model_config"], r["model_config"]) for r in m_rows], fontsize=tick_fs)
     axes[1].set_ylim(0, 1.15)
     axes[1].set_ylabel("Score")
-    axes[1].set_title("DROID Success Prediction Ablation")
+    axes[1].set_title("DROID 2×2 Controlled Ablation")
     axes[1].grid(axis="y", alpha=0.25)
     axes[1].set_axisbelow(True)
     axes[1].legend(frameon=False, fontsize=8, loc="upper center", ncol=3)
@@ -415,6 +421,220 @@ def plot_streaming_saturation_watermark(root: Path, out: Path) -> None:
     _save(fig, out, "stage5_streaming_saturation_watermark", "Structured Streaming Saturation Knee & Out-of-Order Watermark Verification")
 
 
+def plot_early_warning(root: Path, out: Path) -> None:
+    ew_rows = _read_csv(root / "droid_early_warning_and_task_split.csv")
+    attr = json.loads((root / "droid_factor_attribution.json").read_text(encoding="utf-8"))
+
+    fig, axes = plt.subplots(1, 3, figsize=(15.2, 4.6), layout="constrained")
+
+    # Panel 1: Mid-Episode Early-Warning Prefix Curve (25% -> 100%)
+    strat = [r for r in ew_rows if r["split_protocol"] == "stratified_episode"]
+    series = {}
+    for model in ("RF_feat16_weighted", "GBT_feat16_weighted"):
+        sub = sorted([r for r in strat if r["model_config"] == model], key=lambda r: float(r["prefix_ratio"]))
+        series[model] = {float(r["prefix_ratio"]) * 100.0: float(r["auc_roc"]) for r in sub}
+    xs = [25.0, 50.0, 75.0, 100.0]
+    for model, other, label, color, mk in (
+        ("RF_feat16_weighted", "GBT_feat16_weighted", "RF+W (16f)", COLORS[0], "o"),
+        ("GBT_feat16_weighted", "RF_feat16_weighted", "GBT+W (16f)", COLORS[2], "s"),
+    ):
+        ys = [series[model][x_v] for x_v in xs]
+        axes[0].plot(xs, ys, marker=mk, linewidth=2.2, color=color, label=label)
+        for x_v, y_v in zip(xs, ys):
+            o_v = series[other][x_v]
+            is_higher = (y_v > o_v) or (abs(y_v - o_v) < 1e-9 and model == "RF_feat16_weighted")
+            y_off, va = (7, "bottom") if is_higher else (-10, "top")
+            axes[0].annotate(f"{y_v:.3f}", (x_v, y_v), textcoords="offset points", xytext=(0, y_off), ha="center", va=va, fontsize=7.5, color=color, fontweight="bold")
+    axes[0].set_xticks([25, 50, 75, 100], ["25%", "50%", "75%", "100%"])
+    axes[0].set_ylim(0.64, 0.96)
+    axes[0].set_xlabel("Observed Episode Prefix (% of Frames)")
+    axes[0].set_ylabel("Test ROC-AUC")
+    axes[0].set_title("Mid-Episode Early Warning")
+    axes[0].grid(alpha=0.25)
+    axes[0].legend(frameon=False, fontsize=8, loc="lower right")
+
+    # Panel 2: Full Stratified Split vs Within task_index=0 Unconfounded Split (100% horizon)
+    full_strat = {r["model_config"]: r for r in strat if abs(float(r["prefix_ratio"]) - 1.0) < 1e-6}
+    unconf = {r["model_config"]: r for r in ew_rows if r["split_protocol"] == "within_task0_unconfounded"}
+    models = ["RF_feat16_weighted", "GBT_feat16_weighted"]
+    m_lbls = ["RF+W (16f)", "GBT+W (16f)"]
+    x2 = np.arange(len(models))
+    w2 = 0.19
+    s_auc = [float(full_strat[m]["auc_roc"]) for m in models]
+    u_auc = [float(unconf[m]["auc_roc"]) for m in models]
+    s_f1 = [float(full_strat[m]["macro_f1"]) for m in models]
+    u_f1 = [float(unconf[m]["macro_f1"]) for m in models]
+    axes[1].bar(x2 - 1.5 * w2, s_auc, width=w2, label="Full DROID AUC", color=COLORS[0])
+    axes[1].bar(x2 - 0.5 * w2, u_auc, width=w2, label="Task-0 Only AUC", color=COLORS[2])
+    axes[1].bar(x2 + 0.5 * w2, s_f1, width=w2, label="Full DROID Macro-F1", color=COLORS[5])
+    axes[1].bar(x2 + 1.5 * w2, u_f1, width=w2, label="Task-0 Only Macro-F1", color=COLORS[1])
+    axes[1].set_xticks(x2, m_lbls, fontsize=8.5)
+    axes[1].set_ylim(0, 1.18)
+    axes[1].set_ylabel("Score")
+    axes[1].set_title("Unconfounded Kinematic Check (Task 0)")
+    axes[1].grid(axis="y", alpha=0.25)
+    axes[1].set_axisbelow(True)
+    axes[1].legend(frameon=False, fontsize=7.3, loc="upper center", ncol=2)
+
+    # Panel 3: Single-Factor Marginal Attribution (2x2 Controlled Decomposition)
+    factors = [
+        ("rf_add_8_features_unweighted", "RF: +8 Features\n(Unweighted)"),
+        ("rf_add_weighting_feat16", "RF: +Weighting\n(16 Features)"),
+        ("gbt_add_8_features_unweighted", "GBT: +8 Features\n(Unweighted)"),
+        ("gbt_add_weighting_feat16", "GBT: +Weighting\n(16 Features)"),
+    ]
+    y3 = np.arange(len(factors))
+    h3 = 0.26
+    d_auc = [float(attr.get(k, {}).get("delta_auc_roc", 0.0)) * 100.0 for k, _ in factors]
+    d_f1 = [float(attr.get(k, {}).get("delta_macro_f1", 0.0)) * 100.0 for k, _ in factors]
+    d_rec = [float(attr.get(k, {}).get("delta_failure_recall", 0.0)) * 100.0 for k, _ in factors]
+    axes[2].barh(y3 - h3, d_auc, height=h3, label="Δ AUC-ROC (pp)", color=COLORS[0])
+    axes[2].barh(y3, d_f1, height=h3, label="Δ Macro-F1 (pp)", color=COLORS[2])
+    axes[2].barh(y3 + h3, d_rec, height=h3, label="Δ Failure Recall (pp)", color=COLORS[1])
+    axes[2].axvline(0.0, color="#333333", linewidth=0.9)
+    axes[2].set_yticks(y3, [lbl for _, lbl in factors], fontsize=7.5)
+    axes[2].invert_yaxis()
+    axes[2].set_xlabel("Marginal Gain (percentage points)")
+    axes[2].set_title("2×2 Single-Factor Attribution")
+    axes[2].grid(axis="x", alpha=0.25)
+    axes[2].set_axisbelow(True)
+    axes[2].legend(frameon=False, fontsize=7.5, loc="upper right")
+
+    _save(fig, out, "stage5_early_warning", "Leakage-Free DROID Factor Attribution, Mid-Episode Early Warning & Task-0 Unconfounded Check")
+
+
+def plot_partition_total_cost(root: Path, out: Path) -> None:
+    rows = _read_csv(root / "partition_total_cost_summary.csv")
+    be = json.loads((root / "partition_total_cost_breakeven.json").read_text(encoding="utf-8"))
+    order = ["hive_dataset_task", "flat_sorted", "opt_coarse_dataset_sorted", "opt_dataset_task_bucket16"]
+    labels_map = {
+        "hive_dataset_task": "Hive Over-Part.\n(dataset, task)",
+        "flat_sorted": "Flat Sorted\n(16 files)",
+        "opt_coarse_dataset_sorted": "Opt A: Coarse\nRangeSort",
+        "opt_dataset_task_bucket16": "Opt B: Bucket\n(task % 16)",
+    }
+    by_l = {r["layout"]: r for r in rows}
+    ordered = [by_l[k] for k in order if k in by_l]
+    labels = [labels_map[r["layout"]] for r in ordered]
+    colors = [COLORS[4], COLORS[5], COLORS[0], COLORS[2]]
+
+    fig, axes = plt.subplots(1, 3, figsize=(15.0, 4.6), layout="constrained")
+
+    # Panel 1: Write / Rewrite Time
+    w_m = [float(r["write_s_mean"]) for r in ordered]
+    w_s = [float(r["write_s_sd"]) for r in ordered]
+    bars1 = axes[0].bar(labels, w_m, yerr=w_s, capsize=3, color=colors[: len(ordered)])
+    axes[0].set_ylim(0, max(m + s for m, s in zip(w_m, w_s)) * 1.2)
+    axes[0].set_ylabel("Write / Rewrite Time (s)")
+    axes[0].set_title("1M-Frame Layout Write Cost")
+    axes[0].grid(axis="y", alpha=0.25)
+    axes[0].set_axisbelow(True)
+    axes[0].tick_params(axis="x", labelsize=8)
+    for bar, v, sd in zip(bars1, w_m, w_s):
+        axes[0].text(bar.get_x() + bar.get_width() / 2, v + sd + max(w_m) * 0.03, f"{v:.1f}s", ha="center", va="bottom", fontsize=8, fontweight="bold")
+
+    # Panel 2: Point Query vs Cross-Task Full-Dataset Scan (excluding Hive extreme or using log scale)
+    x2 = np.arange(len(ordered))
+    bw = 0.35
+    pq = [float(r["point_query_s_mean"]) for r in ordered]
+    fs = [float(r["full_scan_s_mean"]) for r in ordered]
+    axes[1].bar(x2 - bw / 2, pq, width=bw, label="Single-Task Point Query", color=COLORS[0])
+    axes[1].bar(x2 + bw / 2, fs, width=bw, label="Cross-Task Full Scan", color=COLORS[2])
+    axes[1].set_yscale("log")
+    axes[1].set_ylim(0.1, max(max(pq), max(fs)) * 3.0)
+    axes[1].set_xticks(x2, labels, fontsize=8)
+    axes[1].set_ylabel("Query Latency (s, log scale)")
+    axes[1].set_title("Point Query vs Cross-Task Scan")
+    axes[1].grid(axis="y", alpha=0.25)
+    axes[1].set_axisbelow(True)
+    axes[1].legend(frameon=False, fontsize=8, loc="upper right")
+
+    # Panel 3: Cumulative Cost (Write + N * Point Query) across N = 1..100 (log scale)
+    ns = np.array([1, 5, 10, 25, 50, 100], dtype=np.float64)
+    for layout, color, ls in (
+        ("hive_dataset_task", COLORS[4], "--"),
+        ("flat_sorted", COLORS[5], "-."),
+        ("opt_coarse_dataset_sorted", COLORS[0], "-"),
+        ("opt_dataset_task_bucket16", COLORS[2], "-"),
+    ):
+        if layout in be["layouts"]:
+            info = be["layouts"][layout]
+            tot = info["write_s_mean"] + ns * info["point_query_s_mean"]
+            axes[2].plot(ns, tot, marker="o", linewidth=2.0, linestyle=ls, color=color, label=labels_map[layout].replace("\n", " "))
+    axes[2].set_yscale("log")
+    axes[2].set_xlabel("Repeated Single-Task Queries (N)")
+    axes[2].set_ylabel("Total Wall Time: Write + N × Query (s, log)")
+    axes[2].set_title("End-to-End Total Cost Horizon")
+    axes[2].grid(alpha=0.25)
+    axes[2].legend(frameon=False, fontsize=7.2, loc="upper left")
+
+    _save(fig, out, "stage5_partition_total_cost", "Parquet Layout Total Cost Analysis: Write Overhead, Cross-Task Scan & Break-Even (1M Frames)")
+
+
+def plot_streaming_sustained(root: Path, out: Path) -> None:
+    sum_rows = sorted(_read_csv(root / "streaming_sustained_summary.csv"), key=lambda r: int(r["target_rows_per_s"]))
+    bat_rows = _read_csv(root / "streaming_sustained_batches.csv")
+
+    fig, axes = plt.subplots(1, 3, figsize=(15.2, 4.6), layout="constrained")
+
+    rate_colors = {int(r["target_rows_per_s"]): (COLORS[2] if i == 0 else COLORS[4]) for i, r in enumerate(sum_rows)}
+
+    # Panel 1: Delivery-to-Completion Latency Time Series
+    for r in sum_rows:
+        rate = int(r["target_rows_per_s"])
+        sub = sorted([b for b in bat_rows if int(b["target_rows_per_s"]) == rate], key=lambda b: float(b["elapsed_from_start_s"]))
+        xs = [float(b["elapsed_from_start_s"]) for b in sub]
+        ys = [float(b["delivery_to_completion_ms"]) / 1000.0 for b in sub]
+        axes[0].plot(xs, ys, linewidth=1.8, color=rate_colors[rate], label=f"{rate // 1000}k rows/s (drift {float(r['latency_drift_ratio']):.2f}×)")
+    axes[0].set_xlabel("Elapsed Time from Publish Start (s)")
+    axes[0].set_ylabel("Delivery-to-Completion Latency (s)")
+    axes[0].set_title("Sustained Latency Trajectory")
+    axes[0].grid(alpha=0.25)
+    axes[0].legend(frameon=False, fontsize=8, loc="upper left")
+
+    # Panel 2: P50 / P95 / P99 Latency Percentiles
+    x2 = np.arange(len(sum_rows))
+    w2 = 0.24
+    p50 = [float(r["d2c_p50_ms"]) / 1000.0 for r in sum_rows]
+    p95 = [float(r["d2c_p95_ms"]) / 1000.0 for r in sum_rows]
+    p99 = [float(r["d2c_p99_ms"]) / 1000.0 for r in sum_rows]
+    axes[1].bar(x2 - w2, p50, width=w2, label="P50", color=COLORS[2])
+    axes[1].bar(x2, p95, width=w2, label="P95", color=COLORS[0])
+    axes[1].bar(x2 + w2, p99, width=w2, label="P99", color=COLORS[4])
+    axes[1].set_xticks(x2, [f"{int(r['target_rows_per_s']) // 1000}k rows/s\n(drain {float(r['drain_s']):.1f}s)" for r in sum_rows], fontsize=8.5)
+    axes[1].set_ylim(0, max(p99) * 1.25)
+    axes[1].set_ylabel("Latency (s)")
+    axes[1].set_title("High-Percentile Tail Latency")
+    axes[1].grid(axis="y", alpha=0.25)
+    axes[1].set_axisbelow(True)
+    axes[1].legend(frameon=False, fontsize=8, loc="upper left", ncol=3)
+    for idx, (v50, v95, v99) in enumerate(zip(p50, p95, p99)):
+        axes[1].text(idx - w2, v50 + max(p99) * 0.02, f"{v50:.2f}s", ha="center", va="bottom", fontsize=7.5)
+        axes[1].text(idx, v95 + max(p99) * 0.02, f"{v95:.2f}s", ha="center", va="bottom", fontsize=7.5)
+        axes[1].text(idx + w2, v99 + max(p99) * 0.02, f"{v99:.2f}s", ha="center", va="bottom", fontsize=7.5)
+
+    # Panel 3: Pending Backlog Files & Active State Rows
+    ax_l = axes[2]
+    ax_r = ax_l.twinx()
+    lines = []
+    for r in sum_rows:
+        rate = int(r["target_rows_per_s"])
+        sub = sorted([b for b in bat_rows if int(b["target_rows_per_s"]) == rate], key=lambda b: float(b["elapsed_from_start_s"]))
+        xs = [float(b["elapsed_from_start_s"]) for b in sub]
+        bl = [float(b["backlog_files_at_completion"]) for b in sub]
+        st_rows = [int(b["state_rows_total"]) for b in sub]
+        lines += ax_l.plot(xs, bl, linewidth=1.8, color=rate_colors[rate], label=f"{rate // 1000}k/s Backlog")
+        lines += ax_r.plot(xs, st_rows, linewidth=1.3, linestyle="--", alpha=0.75, color=rate_colors[rate], label=f"{rate // 1000}k/s State Rows")
+    ax_l.set_xlabel("Elapsed Time from Publish Start (s)")
+    ax_l.set_ylabel("Pending Files Backlog")
+    ax_r.set_ylabel("Active State Store Rows")
+    ax_l.set_title("Backlog & State Store Stability")
+    ax_l.grid(alpha=0.25)
+    ax_l.legend(lines, [ln.get_label() for ln in lines], frameon=True, facecolor="white", framealpha=0.88, edgecolor="none", fontsize=7.2, loc="center right")
+
+    _save(fig, out, "stage5_streaming_sustained", "Sustained 50-Second Streaming Stress: Tail Latency (P50/P95/P99), Backlog & State Drift")
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--input-dir", type=Path, default=Path("outputs/stage5_extensions"))
@@ -429,6 +649,12 @@ def main() -> None:
         plot_vla_libero_comparison(args.input_dir, args.figure_dir)
     if (args.input_dir / "streaming_saturation_summary.csv").exists() and (args.input_dir / "streaming_watermark_verification.csv").exists():
         plot_streaming_saturation_watermark(args.input_dir, args.figure_dir)
+    if (args.input_dir / "droid_early_warning_and_task_split.csv").exists() and (args.input_dir / "droid_factor_attribution.json").exists():
+        plot_early_warning(args.input_dir, args.figure_dir)
+    if (args.input_dir / "partition_total_cost_summary.csv").exists() and (args.input_dir / "partition_total_cost_breakeven.json").exists():
+        plot_partition_total_cost(args.input_dir, args.figure_dir)
+    if (args.input_dir / "streaming_sustained_summary.csv").exists() and (args.input_dir / "streaming_sustained_batches.csv").exists():
+        plot_streaming_sustained(args.input_dir, args.figure_dir)
 
 
 if __name__ == "__main__":

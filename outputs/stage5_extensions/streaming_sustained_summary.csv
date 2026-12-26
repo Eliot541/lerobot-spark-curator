@@ -1,0 +1,3 @@
+target_rows_per_s,publish_files,publish_duration_s,published_rows,consumed_rows,non_empty_batches,producer_rows_per_s,spark_processed_rows_per_s,batch_duration_p50_ms,batch_duration_p95_ms,d2c_mean_ms,d2c_p50_ms,d2c_p95_ms,d2c_p99_ms,d2c_max_ms,first_half_d2c_mean_ms,second_half_d2c_mean_ms,latency_drift_ratio,peak_backlog_files,drain_s,mean_state_rows,peak_state_rows
+25000,100,49.5,1250000,1250000,36,25001.7,24615.5,1415.0,1657.5,2125.3,2137.3,2545.6,2582.7,2585.1,2323.4,1927.2,0.829,4,1.75,64.0,72
+120000,100,49.47,6000000,6000000,30,120062.9,93989.4,2293.5,2425.5,9242.1,9126.0,14823.0,15042.5,15068.4,6031.8,12452.4,2.064,23,14.83,64.5,80

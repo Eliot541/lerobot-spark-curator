@@ -1,0 +1,25 @@
+{
+  "episodes_total": 15741,
+  "gold_threshold": 80.0,
+  "raw_unrounded_gold_count": 15310,
+  "rounded_2dp_gold_count": 15311,
+  "job2_tier_gold_count": 15311,
+  "rounding_boundary_episodes": [
+    {
+      "episode_index": 9929,
+      "s_smooth": 46.15,
+      "s_active": 96.15,
+      "s_integrity": 100.0,
+      "s_duration": 100.0,
+      "raw_weighted_score": 79.9975,
+      "job2_rounded_score": 80.0,
+      "job2_quality_score": 80.0,
+      "is_episode_successful": false
+    }
+  ],
+  "catalog_gold_count": 15311,
+  "tier_mismatch_count_after_rounding": 0,
+  "score_diff_count_vs_catalog": 0,
+  "tier_mismatches": [],
+  "top_score_diffs": []
+}
