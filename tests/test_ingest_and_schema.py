@@ -26,12 +26,13 @@ def test_datasets_yaml_loads_and_forbids_videos() -> None:
         assert all("video" not in p.lower() for p in patterns)
 
 
-def test_dataset_selection_keeps_libero_plus_opt_in() -> None:
+def test_dataset_selection_keeps_extensions_opt_in() -> None:
     datasets = load_dataset_config(Path("config/datasets.yaml"))["datasets"]
     assert select_dataset_names(datasets, None) == [
         "pusht", "berkeley_autolab_ur5", "taco_play", "stanford_hydra_dataset",
         "austin_sirius_dataset", "droid_1_0_1",
     ]
+    assert select_dataset_names(datasets, "berkeley_cable_routing") == ["berkeley_cable_routing"]
     assert select_dataset_names(datasets, "libero_plus") == ["libero_plus"]
     assert select_dataset_names(datasets, "pusht, libero_plus,pusht") == ["pusht", "libero_plus"]
     with pytest.raises(KeyError, match="missing_dataset"):

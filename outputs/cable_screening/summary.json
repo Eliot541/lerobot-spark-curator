@@ -1,0 +1,18 @@
+{
+  "dataset_name": "berkeley_cable_routing",
+  "repo_id": "lerobot/berkeley_cable_routing",
+  "fps": 10,
+  "raw_frames": 42328,
+  "scored_frames": 42328,
+  "scored_episodes": 1647,
+  "min_episode_frames": 15,
+  "tiers": {
+    "gold_min_score": 80.0,
+    "silver_min_score": 60.0
+  },
+  "tier_counts": {
+    "Gold": 1306,
+    "Silver": 298,
+    "Reject": 43
+  }
+}

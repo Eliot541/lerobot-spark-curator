@@ -37,7 +37,26 @@ python -m src.ingest.download_lerobot --datasets libero_plus --output-dir data/r
 python -m src.spark_jobs.job6_vla_extension --raw-dir data/raw
 ```
 
-Job 2 reads every partition in its Silver directory. For a six-dataset rerun, use a clean Silver directory if an earlier run included LIBERO-Plus.
+Job 2 reads every partition in its Silver directory. For a six-dataset rerun, use a clean Silver directory if an earlier run included optional datasets.
+
+## Dataset 8 · Berkeley Cable Routing
+
+Page 7 compares all scored cable-routing episodes with those kept at an inclusive score cutoff. The default 80-point cutoff retains 1,306 of 1,647 episodes and 37,081 of 42,328 frames. The other 341 go to review. Use the optional short-episode rule to send every episode under 15 frames to review even at lower cutoffs. The two CSV downloads use the original `episode_index` and Spark tiers. No source rows are deleted.
+
+All 43 Reject episodes in this snapshot are short. Job 2 halves the integrity score and assigns zero duration points below the minimum length. Interpret the scores as screening signals, without inferring task failure. The first three state channels are an unverified position proxy. Only actions, timing and episode length contribute to the score.
+
+The [source snapshot](https://huggingface.co/datasets/lerobot/berkeley_cable_routing/tree/20a7774a714a5daf56b220e01635425f2cb9745b) is available on the VM under `/srv/lerobot/v1/raw/berkeley_cable_routing`. The dashboard reads the committed episode scores and summary in `outputs/cable_screening/` without starting Spark. Job 7 validates the input and runs Job 1 and Job 2 in isolation. To reproduce in a development checkout, run one of the following workflows.
+
+```bash
+# VM with the shared read-only dataset
+python -m src.spark_jobs.job7_cable_screening --raw-dir /srv/lerobot/v1/raw
+
+# Local checkout without the dataset
+python -m src.ingest.download_lerobot --datasets berkeley_cable_routing
+python -m src.spark_jobs.job7_cable_screening --raw-dir data/raw
+```
+
+Use `--output-dir` to write a separate report for comparison. Changing the page controls affects only the current browser session. The six-dataset baseline and the LIBERO-Plus report stay independent.
 
 ## Reproduce the Spark system benchmarks
 
@@ -59,7 +78,7 @@ Generate the four 300 DPI PNG and vector PDF figures with `uv run --no-project -
 
 Use Streamlit 1.53.0 or later for stretch-width tables and bilingual widget state. Upgrade existing environments with `python -m pip install -r requirements.txt`.
 
-The 6-page Streamlit + Plotly dashboard (`dashboard/app.py`) supports both the full Silver/Gold data lake on the VM and a compact real-data showcase cache (`data/dashboard_cache/`) for instant local exploration:
+The 7-page Streamlit + Plotly dashboard (`dashboard/app.py`) supports both the full Silver/Gold data lake on the VM and a compact real-data showcase cache (`data/dashboard_cache/`) for instant local exploration:
 
 ```bash
 # Optional: refresh compact showcase cache from full Silver/Gold Parquet

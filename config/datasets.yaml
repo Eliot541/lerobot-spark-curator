@@ -167,3 +167,22 @@ datasets:
       gripper_col: observation.state
       gripper_index: 6
       success_col: null
+
+  berkeley_cable_routing:
+    include_by_default: false
+    repo_id: lerobot/berkeley_cable_routing
+    role: cable_routing_screening
+    robot_type: unknown
+    fps: 10
+    description: "Cable routing into tabletop clamps. Use for action and timing analysis."
+    download:
+      allow_patterns: ["meta/*", "meta/**/*", "data/**/*.parquet"]
+    columns:
+      state_col: observation.state
+      action_col: action
+      # The first three motor channels are a projection, not verified Cartesian coordinates.
+      ee_pos_col: observation.state
+      ee_pos_indices: [0, 1, 2]
+      gripper_col: null
+      gripper_index: null
+      success_col: null

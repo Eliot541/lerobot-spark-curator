@@ -1,4 +1,4 @@
-"""Unit tests and Streamlit AppTest verification for the 6-page dashboard."""
+"""Unit tests and Streamlit AppTest verification for the 7-page dashboard."""
 
 from __future__ import annotations
 
@@ -186,7 +186,7 @@ def test_streamlit_app_renders_without_exception() -> None:
     at = AppTest.from_file(str(app_path), default_timeout=45)
     at.run()
     assert not at.exception, f"Dashboard raised exception: {at.exception}"
-    assert len(at.tabs) == 6
+    assert len(at.tabs) == 7
 
 
 def test_bilingual_dashboard_preserves_selections(sample_cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -218,6 +218,8 @@ def test_bilingual_dashboard_preserves_selections(sample_cache: Path, monkeypatc
     at.selectbox(key="s5_weight_preset").select("uniform_equal")
     at.run()
     assert not at.exception
+    at.slider(key="cable_threshold").set_value(85.0)
+    at.radio(key="cable_list").set_value("kept")
     at.slider(key="s5_ws_uniform_equal").set_value(0.45)
     at.slider(key="s5_gold_threshold").set_value(85.0).run()
     assert not at.exception
@@ -242,6 +244,10 @@ def test_bilingual_dashboard_preserves_selections(sample_cache: Path, monkeypatc
         assert at.selectbox(key="s5_weight_preset").value == "uniform_equal"
         assert at.slider(key="s5_ws_uniform_equal").value == pytest.approx(0.45)
         assert at.slider(key="s5_gold_threshold").value == 85.0
+        assert at.slider(key="cable_threshold").value == 85.0
+        assert at.radio(key="cable_list").value == "kept"
+        assert at.tabs[6].metric[0].value == "1,179"
+        assert len(at.tabs[6].get("plotly_chart")) == 1
         assert at.radio(key="pca_color_by").value == "quality_tier"
         color = at.selectbox(key="trajectory_color")
         assert color.value == "speed"

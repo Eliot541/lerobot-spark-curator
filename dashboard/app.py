@@ -1,4 +1,4 @@
-"""LeRobot-Spark-Curator Interactive 6-Page Streamlit + Plotly Dashboard.
+"""LeRobot-Spark-Curator Interactive 7-Page Streamlit + Plotly Dashboard.
 
 Pages:
 1. Data Panorama & Curation Overview
@@ -7,6 +7,7 @@ Pages:
 4. Real-Time Telemetry Monitoring & Anomaly Alerting (Structured Streaming)
 5. Spark System Performance Benchmark & Spark UI Gallery (4 Experiments)
 6. Stage 5 Optimization Loop, Ablation Validation & Interactive Weight Tuning
+7. Berkeley Cable Routing Screening
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from plotly.subplots import make_subplots
 
+from dashboard.cable_panel import render_cable_screening
 from dashboard.data_loader import (
     DashboardPaths,
     list_available_trajectory_episodes,
@@ -1203,20 +1205,22 @@ def main() -> None:
         st.divider()
         st.markdown(
             t(
-                "**数据处理概况**\n"
+                "**数据处理概况（六套基线与扩展）**\n"
                 "- **青铜层 → 白银层**　5,517,057 帧\n"
                 "- **已评分轨迹**　21,679 条轨迹\n"
                 "- **MLlib**　K-Means（K=5）、逻辑回归和随机森林\n"
                 "- **流处理**　窗口 2 秒，每秒滑动一次\n"
                 "- **性能基准**　4 组实验，共 66 次测试\n"
-                "- **Stage 5 扩展**　4 项优化闭环 + LIBERO-Plus（+224 万帧）",
-                "**Pipeline Coverage**\n"
+                "- **Stage 5 扩展**　4 项优化闭环 + LIBERO-Plus（+224 万帧）\n"
+                "- **第 8 套数据**　线缆轨迹筛选（第 7 页）",
+                "**Six-dataset baseline and extensions**\n"
                 "- **Bronze -> Silver:** 5,517,057 frames\n"
                 "- **Scored episodes:** 21,679 episodes\n"
                 "- **MLlib:** K-Means (K=5) + LR/RF\n"
                 "- **Streaming:** 2s/1s sliding window\n"
                 "- **Benchmarks:** 4 groups (66 trials)\n"
-                "- **Stage 5 Extensions:** 4 opt loops + LIBERO-Plus (+2.24M frames)",
+                "- **Stage 5 Extensions:** 4 opt loops + LIBERO-Plus (+2.24M frames)\n"
+                "- **Dataset 8:** Cable screening (page 7)",
             )
         )
 
@@ -1234,8 +1238,9 @@ def main() -> None:
         t("4. 实时监测与告警", "4. Real-Time Telemetry Alerts"),
         t("5. Spark 性能与界面", "5. Spark Benchmarks & UI"),
         t("6. Stage 5 改进验证与调权", "6. Stage 5 Validation & Tuning"),
+        t("7. 线缆轨迹筛选", "7. Cable Screening"),
     ]
-    tab1, tab2, tab3, tab4, tab5, tab6 = _translated_tabs(titles)
+    tab1, tab2, tab3, tab4, tab5, tab6, tab7 = _translated_tabs(titles)
 
     with tab1:
         render_tab1_overview(reports, catalog_df, selected_ds, t)
@@ -1249,6 +1254,8 @@ def main() -> None:
         render_tab5_benchmarks(reports, t)
     with tab6:
         render_tab6_stage5(REPO_ROOT, t)
+    with tab7:
+        render_cable_screening(REPO_ROOT, t)
 
 
 def _on_language_change() -> None:
@@ -1268,6 +1275,7 @@ def _on_language_change() -> None:
         "alert_robot_filter",
         "alert_level_filter",
         "s5_weight_preset",
+        "cable_list",
     ):
         if key in st.session_state:
             st.session_state[key] = st.session_state[key]

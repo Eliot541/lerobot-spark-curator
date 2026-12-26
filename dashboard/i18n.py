@@ -18,6 +18,8 @@ _LABELS = {
     "frame_count": ("帧数", "Frames"),
     "total_frames": ("总帧数", "Total frames"),
     "total_episodes": ("轨迹总数", "Total episodes"),
+    "short_episode": ("短轨迹", "Short episode"),
+    "primary_issue": ("主要问题", "Primary issue"),
     "quality_score": ("质量评分", "Quality score"),
     "quality_tier": ("质量等级", "Quality tier"),
     "gold_episode_pct": ("金级占比 (%)", "Gold (%)"),

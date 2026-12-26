@@ -2,7 +2,7 @@
 
 Automatically uses the full local/VM Silver & Gold Parquet data lake when present,
 and transparently falls back to the real-data showcase cache (`data/dashboard_cache/`)
-so the 6-page interactive 3D dashboard runs both on the GCP VM and locally.
+so the 7-page interactive 3D dashboard runs both on the GCP VM and locally.
 """
 
 from __future__ import annotations

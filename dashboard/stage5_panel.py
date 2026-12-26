@@ -502,7 +502,7 @@ def _render_engineering_details(assets: dict[str, Any], t: Translator) -> None:
             vc1.metric(t("新增帧数", "Added Frames"), f"{int(vla_rep.get('frames_processed', 2238036)):,}")
             vc2.metric(t("新增轨迹数", "Added Episodes"), f"{int(vla_rep.get('episodes_scored', 14347)):,}")
             vc3.metric(t("核心代码修改量", "Core Code Edits"), "0 " + t("行", "lines"))
-            vc4.metric(t("累计覆盖规模", "Cumulative Scale"), "7,755,093 " + t("帧", "frames"))
+            vc4.metric(t("前七套数据总帧数", "Frames across datasets 1–7"), f"{vla_rep['expanded_platform_totals']['total_frames']:,}")
         if not vla_kin.empty:
             st.dataframe(vla_kin, width="stretch", hide_index=True)
 
